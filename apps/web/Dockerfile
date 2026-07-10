@@ -15,6 +15,9 @@ COPY . .
 ENV DATABASE_URL=postgresql://postgres:postgres@localhost:5432/amahlink_build
 RUN pnpm --filter @amahlink/web prisma generate
 RUN pnpm --filter @amahlink/web build
+RUN mkdir -p apps/web/.next/standalone/apps/web/.next
+RUN cp -R apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static
+RUN cp -R apps/web/public apps/web/.next/standalone/apps/web/public
 
 FROM base AS runner
 ENV NODE_ENV=production
