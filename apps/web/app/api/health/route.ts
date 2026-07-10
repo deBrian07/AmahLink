@@ -1,4 +1,3 @@
-import { prisma } from "@/lib/prisma";
 import { checkStorage } from "@/lib/storage";
 import { ok } from "@/lib/json";
 
@@ -6,6 +5,7 @@ export async function GET() {
   let database = "ok";
   let storage = "ok";
   try {
+    const { prisma } = await import("@/lib/prisma");
     await prisma.$queryRaw`SELECT 1`;
   } catch {
     database = "error";

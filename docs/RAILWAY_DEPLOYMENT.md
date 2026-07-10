@@ -49,7 +49,6 @@ pnpm --filter @amahlink/web build
 Start:
 
 ```bash
-pnpm --filter @amahlink/web prisma migrate deploy
 node apps/web/.next/standalone/apps/web/server.js
 ```
 
@@ -61,9 +60,10 @@ Health check:
 
 ## Migration and Seed
 
-The Railway start command runs `prisma migrate deploy` before starting the web server. After first deploy, seed the admin once from a Railway shell or Railway CLI session:
+After first deploy, run migrations and seed the admin once from a Railway shell or Railway CLI session:
 
 ```bash
+pnpm --filter @amahlink/web prisma migrate deploy
 pnpm seed:admin
 ```
 

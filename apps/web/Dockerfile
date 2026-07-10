@@ -22,4 +22,4 @@ ENV PORT=3000
 WORKDIR /app
 COPY --from=build /app ./
 EXPOSE 3000
-CMD ["sh", "-c", "pnpm --filter @amahlink/web prisma migrate deploy && node apps/web/.next/standalone/apps/web/server.js"]
+CMD ["node", "apps/web/.next/standalone/apps/web/server.js"]

@@ -3,7 +3,7 @@ builder = "DOCKERFILE"
 dockerfilePath = "apps/web/Dockerfile"
 
 [deploy]
-startCommand = "sh -c 'pnpm --filter @amahlink/web prisma migrate deploy && node apps/web/.next/standalone/apps/web/server.js'"
+startCommand = "node apps/web/.next/standalone/apps/web/server.js"
 healthcheckPath = "/api/health"
 healthcheckTimeout = 30
 restartPolicyType = "ON_FAILURE"
