@@ -48,7 +48,7 @@ pnpm --filter @amahlink/web build
 Start:
 
 ```bash
-node apps/web/.next/standalone/apps/web/server.js
+node scripts/start-railway.mjs
 ```
 
 Health check:
@@ -57,11 +57,11 @@ Health check:
 /api/health
 ```
 
-The health endpoint is intentionally a lightweight liveness check so Railway can start the service before database migrations or storage verification are complete.
+The health endpoint is intentionally a lightweight liveness check so Railway can start the service before database migrations or storage verification are complete. The Railway startup wrapper starts the web server immediately, then runs Prisma migrations and admin seeding in the background.
 
 ## Migration and Seed
 
-After first deploy, run migrations and seed the admin once from a Railway shell or Railway CLI session:
+The Railway startup wrapper runs these automatically. You can also run them manually from a Railway console/terminal if needed:
 
 ```bash
 pnpm --filter @amahlink/web prisma migrate deploy
