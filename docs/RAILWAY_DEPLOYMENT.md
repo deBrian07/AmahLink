@@ -8,7 +8,17 @@ Create one Railway project with:
 2. PostgreSQL
 3. Railway Storage Bucket
 
+The AmahLink Web service contains both the dashboard pages and the backend `/api/*` routes. Do not create a second API service for the initial deployment.
+
 No Firebase and no LiveKit service are required.
+
+## GitHub Service Setup
+
+Deploy the repository root. In Railway, leave the service root directory blank or set it to `/`.
+
+Do not set the root directory to `apps/web`. The app is a pnpm workspace and the web package depends on files under `packages/*`, so the Docker build needs the full repository context.
+
+It is normal if Railway names the service `@amahlink/web`; that is the package name, not a separate backend/frontend split.
 
 ## Environment Variables
 
