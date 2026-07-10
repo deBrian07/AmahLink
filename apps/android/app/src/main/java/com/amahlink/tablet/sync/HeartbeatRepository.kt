@@ -1,0 +1,53 @@
+package com.amahlink.tablet.sync
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.StatFs
+import com.amahlink.tablet.BuildConfig
+import com.amahlink.tablet.data.Preferences
+import com.amahlink.tablet.data.local.AmahLinkDao
+import com.amahlink.tablet.data.remote.ApiFactory
+import com.amahlink.tablet.data.remote.HeartbeatRequest
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Instant
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class HeartbeatRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val preferences: Preferences,
+    private val dao: AmahLinkDao
+) {
+    suspend fun send(playbackState: String = "IDLE", currentMediaId: String? = null, volume: Double = 0.8) {
+        val settings = preferences.current()
+        val token = settings.deviceToken ?: return
+        val deviceId = settings.deviceId ?: return
+        val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)?.takeIf { it >= 0 }
+        val chargingStatus = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val isCharging = chargingStatus == BatteryManager.BATTERY_STATUS_CHARGING || chargingStatus == BatteryManager.BATTERY_STATUS_FULL
+        val stat = StatFs(context.filesDir.absolutePath)
+        val media = dao.allMedia()
+        val request = HeartbeatRequest(
+            deviceId = deviceId,
+            timestamp = Instant.now().toString(),
+            batteryPercent = level,
+            isCharging = isCharging,
+            availableStorageBytes = stat.availableBytes,
+            totalStorageBytes = stat.totalBytes,
+            appVersion = BuildConfig.VERSION_NAME,
+            currentMediaId = currentMediaId,
+            playbackState = playbackState,
+            currentVolume = volume,
+            cameraAvailable = context.packageManager.hasSystemFeature("android.hardware.camera.any"),
+            microphoneAvailable = context.packageManager.hasSystemFeature("android.hardware.microphone"),
+            lastSuccessfulSync = null,
+            pendingDownloadCount = media.count { it.downloadState in listOf("PENDING", "DOWNLOADING", "VERIFYING") },
+            failedDownloadCount = media.count { it.downloadState == "FAILED" }
+        )
+        ApiFactory.create(settings.serverUrl).heartbeat("Bearer $token", request)
+    }
+}

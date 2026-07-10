@@ -1,0 +1,163 @@
+import { z } from "zod";
+
+export const uuidSchema = z.uuid();
+export const emailSchema = z.email().max(254).transform((value) => value.toLowerCase());
+export const passwordSchema = z.string().min(10).max(200);
+
+export const mediaTypeSchema = z.enum(["VIDEO", "AUDIO", "MUSIC", "IMAGE"]);
+export const scheduleTypeSchema = z.enum(["ONE_TIME", "DAILY", "WEEKLY"]);
+export const commandTypeSchema = z.enum([
+  "PLAY_MEDIA_NOW",
+  "PLAY_PLAYLIST_NOW",
+  "PAUSE",
+  "RESUME",
+  "STOP",
+  "SET_VOLUME",
+  "SYNC_NOW",
+  "REFRESH_STATUS",
+  "START_CALL",
+  "END_CALL"
+]);
+export const repeatModeSchema = z.enum(["NONE", "ONE", "ALL"]);
+
+export const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1).max(200)
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: passwordSchema
+});
+
+export const createPairingCodeSchema = z.object({
+  deviceName: z.string().trim().min(1).max(120).default("Grandma's Bedside Tablet"),
+  location: z.string().trim().min(1).max(120).default("Hospital bedside"),
+  deviceType: z.enum(["BEDSIDE_TABLET", "WHEELCHAIR_TABLET", "OTHER"]).default("BEDSIDE_TABLET")
+});
+
+export const tabletPairSchema = z.object({
+  pairingCode: z.string().regex(/^\d{6}$/),
+  deviceName: z.string().trim().min(1).max(120).default("Grandma's Bedside Tablet"),
+  location: z.string().trim().min(1).max(120).default("Hospital bedside"),
+  deviceType: z.enum(["BEDSIDE_TABLET", "WHEELCHAIR_TABLET", "OTHER"]).default("BEDSIDE_TABLET"),
+  appVersion: z.string().trim().min(1).max(40).default("1.0.0")
+});
+
+export const heartbeatSchema = z.object({
+  deviceId: uuidSchema,
+  timestamp: z.string().datetime(),
+  batteryPercent: z.number().int().min(0).max(100).nullable(),
+  isCharging: z.boolean(),
+  availableStorageBytes: z.number().int().nonnegative().nullable(),
+  totalStorageBytes: z.number().int().nonnegative().nullable(),
+  appVersion: z.string().min(1).max(40),
+  currentMediaId: uuidSchema.nullable(),
+  playbackState: z.enum(["IDLE", "PLAYING", "PAUSED", "CALLING", "ERROR"]),
+  currentVolume: z.number().min(0).max(1),
+  cameraAvailable: z.boolean(),
+  microphoneAvailable: z.boolean(),
+  lastSuccessfulSync: z.string().datetime().nullable(),
+  pendingDownloadCount: z.number().int().nonnegative(),
+  failedDownloadCount: z.number().int().nonnegative()
+});
+
+export const presignUploadSchema = z.object({
+  title: z.string().trim().min(1).max(180),
+  mediaType: mediaTypeSchema,
+  fileName: z.string().trim().min(1).max(240),
+  mimeType: z.string().trim().min(1).max(120),
+  sizeBytes: z.number().int().positive(),
+  mediaAssetId: uuidSchema.optional()
+});
+
+export const completeUploadSchema = z.object({
+  uploadId: uuidSchema,
+  title: z.string().trim().min(1).max(180).optional(),
+  description: z.string().trim().max(2000).optional(),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/i),
+  durationSeconds: z.number().positive().optional(),
+  width: z.number().int().positive().optional(),
+  height: z.number().int().positive().optional()
+});
+
+export const mediaUpdateSchema = z.object({
+  title: z.string().trim().min(1).max(180).optional(),
+  description: z.string().trim().max(2000).nullable().optional()
+});
+
+const scheduleBaseSchema = z.object({
+    title: z.string().trim().min(1).max(180),
+    deviceId: uuidSchema,
+    mediaAssetId: uuidSchema.optional(),
+    playlistId: uuidSchema.optional(),
+    scheduleType: scheduleTypeSchema,
+    localTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+    timezone: z.string().trim().min(1).max(80).default("Asia/Taipei"),
+    daysOfWeek: z.array(z.number().int().min(0).max(6)).default([]),
+    startDate: z.string().date().optional(),
+    endDate: z.string().date().optional(),
+    oneTimeAt: z.string().datetime().optional(),
+    enabled: z.boolean().default(true),
+    volume: z.number().min(0).max(1).default(0.8),
+    repeatCount: z.number().int().min(1).max(20).default(1),
+    latePlaybackMinutes: z.number().int().min(0).max(240).default(30),
+    priority: z.number().int().min(0).max(100).default(50)
+  });
+
+export const createScheduleSchema = scheduleBaseSchema
+  .refine((value) => Boolean(value.mediaAssetId) !== Boolean(value.playlistId), {
+    message: "Schedule must reference either mediaAssetId or playlistId",
+    path: ["mediaAssetId"]
+  })
+  .refine((value) => value.scheduleType !== "ONE_TIME" || Boolean(value.oneTimeAt), {
+    message: "ONE_TIME schedules require oneTimeAt",
+    path: ["oneTimeAt"]
+  })
+  .refine((value) => value.scheduleType === "ONE_TIME" || Boolean(value.localTime), {
+    message: "Repeating schedules require localTime",
+    path: ["localTime"]
+  });
+
+export const updateScheduleSchema = scheduleBaseSchema.partial().refine(
+  (value) => {
+    if (value.mediaAssetId && value.playlistId) return false;
+    return true;
+  },
+  { message: "Schedule cannot reference both mediaAssetId and playlistId" }
+);
+
+export const createPlaylistSchema = z.object({
+  title: z.string().trim().min(1).max(180),
+  description: z.string().trim().max(2000).optional(),
+  shuffle: z.boolean().default(false),
+  repeatMode: repeatModeSchema.default("NONE")
+});
+
+export const updatePlaylistSchema = createPlaylistSchema.partial();
+
+export const playlistItemSchema = z.object({
+  mediaAssetId: uuidSchema
+});
+
+export const playlistReorderSchema = z.object({
+  orderedItemIds: z.array(uuidSchema).min(1)
+});
+
+export const createCommandSchema = z.object({
+  type: commandTypeSchema,
+  payload: z.record(z.string(), z.unknown()).default({}),
+  expiresInSeconds: z.number().int().min(5).max(86400).default(300)
+});
+
+export const commandFailureSchema = z.object({
+  failureReason: z.string().trim().min(1).max(1000)
+});
+
+export const mediaStatusSchema = z.object({
+  mediaVersionId: uuidSchema,
+  status: z.enum(["PENDING", "DOWNLOADING", "VERIFYING", "READY", "FAILED"]),
+  downloadProgress: z.number().min(0).max(1).default(0),
+  localReady: z.boolean().default(false),
+  failureReason: z.string().trim().max(1000).nullable().optional()
+});

@@ -1,0 +1,24 @@
+# Production Readiness Checklist
+
+- [x] Prisma schema and migration committed
+- [x] Admin seed script
+- [x] Secure password hashing
+- [x] HTTP-only session cookie
+- [x] CSRF protection for dashboard mutations
+- [x] Hashed pairing codes
+- [x] Hashed device tokens
+- [x] Direct browser-to-storage uploads
+- [x] Short-lived media preview/download URLs
+- [x] Tablet heartbeat
+- [x] Tablet manifest sync
+- [x] Local Android media cache
+- [x] SHA-256 verification
+- [x] Remote commands
+- [x] Schedules and playlists
+- [x] Railway WebRTC signaling
+- [x] Debug and signed release APK build
+- [ ] Verify calls on the actual hospital network
+- [ ] Configure TURN if direct WebRTC fails
+- [ ] Back up release keystore
+- [ ] Set production Railway secrets
+- [ ] Pair the physical Redmi tablet

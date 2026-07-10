@@ -1,0 +1,110 @@
+package com.amahlink.tablet.sync
+
+import android.content.Context
+import com.amahlink.tablet.data.Preferences
+import com.amahlink.tablet.data.local.AmahLinkDao
+import com.amahlink.tablet.data.local.MediaEntity
+import com.amahlink.tablet.data.local.ScheduleEntity
+import com.amahlink.tablet.data.remote.ApiFactory
+import com.amahlink.tablet.data.remote.DownloadItem
+import com.amahlink.tablet.data.remote.MediaStatusRequest
+import com.amahlink.tablet.domain.Checksum
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class SyncRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val preferences: Preferences,
+    private val dao: AmahLinkDao,
+    private val diagnostics: Diagnostics
+) {
+    suspend fun syncNow() = withContext(Dispatchers.IO) {
+        val settings = preferences.current()
+        val token = settings.deviceToken ?: return@withContext
+        val api = ApiFactory.create(settings.serverUrl)
+        val auth = "Bearer $token"
+        val response = api.sync(auth, settings.manifestRevision)
+        val data = response.data ?: error(response.error?.message ?: "Sync failed")
+        if (!data.upToDate) {
+            data.schedules?.let { schedules ->
+                dao.clearSchedules()
+                dao.upsertSchedules(schedules.map {
+                    ScheduleEntity(
+                        id = it.id,
+                        title = it.title,
+                        mediaAssetId = it.mediaAssetId,
+                        playlistId = it.playlistId,
+                        scheduleType = it.scheduleType,
+                        localTime = it.localTime,
+                        timezone = it.timezone,
+                        daysOfWeekCsv = it.daysOfWeek.joinToString(","),
+                        startDate = it.startDate,
+                        endDate = it.endDate,
+                        oneTimeAt = it.oneTimeAt,
+                        enabled = it.enabled,
+                        volume = it.volume,
+                        repeatCount = it.repeatCount,
+                        latePlaybackMinutes = it.latePlaybackMinutes,
+                        priority = it.priority
+                    )
+                })
+            }
+            data.downloads.orEmpty().forEach { download ->
+                downloadOne(api = api, auth = auth, item = download)
+            }
+            preferences.saveManifestRevision(data.revision)
+            api.syncReport(auth, mapOf("revision" to data.revision, "completedAt" to java.time.Instant.now().toString()))
+            diagnostics.log("sync_complete", "revision=${data.revision}")
+        }
+    }
+
+    private suspend fun downloadOne(api: com.amahlink.tablet.data.remote.AmahLinkApi, auth: String, item: DownloadItem) {
+        val mediaDir = File(context.filesDir, "media").apply { mkdirs() }
+        val temp = File(mediaDir, "${item.mediaVersionId}.part")
+        val finalFile = File(mediaDir, item.mediaVersionId)
+        dao.upsertMedia(item.toEntity("DOWNLOADING", null, null))
+        api.mediaStatus(auth, MediaStatusRequest(item.mediaVersionId, "DOWNLOADING", 0.0, false, null))
+        try {
+            val response = api.download(item.downloadUrl)
+            if (!response.isSuccessful) error("Download failed: ${response.code()}")
+            response.body()?.byteStream().use { input ->
+                requireNotNull(input) { "Empty download body" }
+                temp.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (temp.length() != item.sizeBytes) error("Size mismatch")
+            val checksum = Checksum.sha256(temp)
+            if (!checksum.equals(item.sha256, ignoreCase = true)) error("Checksum mismatch")
+            if (finalFile.exists()) finalFile.delete()
+            temp.renameTo(finalFile)
+            dao.updateMediaState(item.mediaVersionId, "READY", finalFile.absolutePath, System.currentTimeMillis(), System.currentTimeMillis(), null)
+            api.mediaStatus(auth, MediaStatusRequest(item.mediaVersionId, "READY", 1.0, true, null))
+            diagnostics.log("download_ready", item.title)
+        } catch (error: Throwable) {
+            temp.delete()
+            dao.updateMediaState(item.mediaVersionId, "FAILED", null, null, null, error.message)
+            api.mediaStatus(auth, MediaStatusRequest(item.mediaVersionId, "FAILED", 0.0, false, error.message))
+            diagnostics.log("download_failed", "${item.title}: ${error.message}")
+        }
+    }
+
+    private fun DownloadItem.toEntity(state: String, path: String?, failure: String?) = MediaEntity(
+        mediaVersionId = mediaVersionId,
+        mediaAssetId = mediaAssetId,
+        title = title,
+        type = type,
+        localPath = path,
+        checksum = sha256,
+        fileSize = sizeBytes,
+        mimeType = mimeType,
+        versionNumber = versionNumber,
+        downloadState = state,
+        downloadedAt = null,
+        lastVerifiedAt = null,
+        failureReason = failure
+    )
+}

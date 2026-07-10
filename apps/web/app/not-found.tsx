@@ -1,0 +1,12 @@
+import Link from "next/link";
+
+export default function NotFound() {
+  return (
+    <main className="mx-auto max-w-xl px-4 py-20">
+      <h1 className="text-3xl font-semibold">Page not found</h1>
+      <Link className="mt-4 inline-block rounded-md bg-[#256a5b] px-4 py-3 font-semibold text-white" href="/">
+        Back to dashboard
+      </Link>
+    </main>
+  );
+}

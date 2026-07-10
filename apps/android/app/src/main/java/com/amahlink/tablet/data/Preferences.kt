@@ -1,0 +1,97 @@
+package com.amahlink.tablet.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.amahlink.tablet.BuildConfig
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore by preferencesDataStore("amahlink")
+
+data class AppSettings(
+    val serverUrl: String,
+    val deviceId: String?,
+    val deviceToken: String?,
+    val manifestRevision: Int,
+    val keepScreenAwake: Boolean,
+    val adminPin: String,
+    val pairingId: String?,
+    val pairingCode: String?,
+    val pendingDeviceToken: String?
+) {
+    val paired: Boolean get() = !deviceId.isNullOrBlank() && !deviceToken.isNullOrBlank()
+}
+
+class Preferences(private val context: Context) {
+    private object Keys {
+        val serverUrl = stringPreferencesKey("server_url")
+        val deviceId = stringPreferencesKey("device_id")
+        val deviceToken = stringPreferencesKey("device_token")
+        val manifestRevision = intPreferencesKey("manifest_revision")
+        val keepScreenAwake = booleanPreferencesKey("keep_screen_awake")
+        val adminPin = stringPreferencesKey("admin_pin")
+        val pairingId = stringPreferencesKey("pairing_id")
+        val pairingCode = stringPreferencesKey("pairing_code")
+        val pendingDeviceToken = stringPreferencesKey("pending_device_token")
+    }
+
+    val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
+        AppSettings(
+            serverUrl = prefs[Keys.serverUrl] ?: BuildConfig.DEFAULT_SERVER_URL,
+            deviceId = prefs[Keys.deviceId],
+            deviceToken = prefs[Keys.deviceToken],
+            manifestRevision = prefs[Keys.manifestRevision] ?: 0,
+            keepScreenAwake = prefs[Keys.keepScreenAwake] ?: true,
+            adminPin = prefs[Keys.adminPin] ?: "2468",
+            pairingId = prefs[Keys.pairingId],
+            pairingCode = prefs[Keys.pairingCode],
+            pendingDeviceToken = prefs[Keys.pendingDeviceToken]
+        )
+    }
+
+    suspend fun current(): AppSettings = settings.first()
+
+    suspend fun savePairingSession(pairingId: String, pairingCode: String, deviceToken: String) {
+        context.dataStore.edit {
+            it[Keys.pairingId] = pairingId
+            it[Keys.pairingCode] = pairingCode
+            it[Keys.pendingDeviceToken] = deviceToken
+        }
+    }
+
+    suspend fun savePairedDevice(deviceId: String, manifestRevision: Int) {
+        context.dataStore.edit {
+            val pendingToken = it[Keys.pendingDeviceToken]
+            if (!pendingToken.isNullOrBlank()) it[Keys.deviceToken] = pendingToken
+            it[Keys.deviceId] = deviceId
+            it[Keys.manifestRevision] = manifestRevision
+            it.remove(Keys.pairingId)
+            it.remove(Keys.pairingCode)
+            it.remove(Keys.pendingDeviceToken)
+        }
+    }
+
+    suspend fun saveManifestRevision(revision: Int) {
+        context.dataStore.edit { it[Keys.manifestRevision] = revision }
+    }
+
+    suspend fun setServerUrl(url: String) {
+        context.dataStore.edit { it[Keys.serverUrl] = url.trimEnd('/') }
+    }
+
+    suspend fun unpair() {
+        context.dataStore.edit {
+            it.remove(Keys.deviceId)
+            it.remove(Keys.deviceToken)
+            it.remove(Keys.manifestRevision)
+            it.remove(Keys.pairingId)
+            it.remove(Keys.pairingCode)
+            it.remove(Keys.pendingDeviceToken)
+        }
+    }
+}

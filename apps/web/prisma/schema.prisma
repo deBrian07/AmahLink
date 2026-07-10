@@ -1,0 +1,391 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  FAMILY
+}
+
+enum DeviceType {
+  BEDSIDE_TABLET
+  WHEELCHAIR_TABLET
+  OTHER
+}
+
+enum MediaType {
+  VIDEO
+  AUDIO
+  MUSIC
+  IMAGE
+}
+
+enum DownloadStatus {
+  PENDING
+  DOWNLOADING
+  VERIFYING
+  READY
+  FAILED
+}
+
+enum PlaybackState {
+  IDLE
+  PLAYING
+  PAUSED
+  CALLING
+  ERROR
+}
+
+enum CommandType {
+  PLAY_MEDIA_NOW
+  PLAY_PLAYLIST_NOW
+  PAUSE
+  RESUME
+  STOP
+  SET_VOLUME
+  SYNC_NOW
+  REFRESH_STATUS
+  START_CALL
+  END_CALL
+}
+
+enum CommandStatus {
+  PENDING
+  ACKNOWLEDGED
+  RUNNING
+  COMPLETED
+  FAILED
+  EXPIRED
+}
+
+enum CallStatus {
+  CREATED
+  RINGING
+  CONNECTING
+  ACTIVE
+  ENDED
+  MISSED
+  FAILED
+}
+
+enum ScheduleType {
+  ONE_TIME
+  DAILY
+  WEEKLY
+}
+
+enum RepeatMode {
+  NONE
+  ONE
+  ALL
+}
+
+enum UploadStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  passwordHash String
+  displayName  String
+  role         UserRole  @default(ADMIN)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  lastLoginAt  DateTime?
+
+  sessions     Session[]
+  mediaAssets  MediaAsset[]
+  callSessions CallSession[]
+  auditLogs    AuditLog[]
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Device {
+  id                       String        @id @default(uuid()) @db.Uuid
+  name                     String
+  location                 String
+  deviceType               DeviceType    @default(BEDSIDE_TABLET)
+  tokenHash                String?       @unique
+  pairedAt                 DateTime?
+  lastSeenAt               DateTime?
+  batteryPercent           Int?
+  isCharging               Boolean       @default(false)
+  availableStorageBytes    BigInt?
+  totalStorageBytes        BigInt?
+  appVersion               String?
+  currentMediaId           String?       @db.Uuid
+  playbackState            PlaybackState @default(IDLE)
+  currentVolume            Float         @default(0.8)
+  cameraAvailable          Boolean       @default(false)
+  microphoneAvailable      Boolean       @default(false)
+  lastSuccessfulSyncAt     DateTime?
+  manifestRevision         Int           @default(1)
+  pendingDownloadCount     Int           @default(0)
+  failedDownloadCount      Int           @default(0)
+  createdAt                DateTime      @default(now())
+  updatedAt                DateTime      @updatedAt
+
+  currentMedia MediaAsset?        @relation("DeviceCurrentMedia", fields: [currentMediaId], references: [id], onDelete: SetNull)
+  mediaStates  DeviceMediaState[]
+  schedules    Schedule[]
+  commands     DeviceCommand[]
+  callSessions CallSession[]
+  auditLogs    AuditLog[]
+
+  @@index([lastSeenAt])
+  @@index([deviceType])
+}
+
+model PairingCode {
+  id                     String      @id @default(uuid()) @db.Uuid
+  codeHash               String      @unique
+  pendingDeviceTokenHash String?
+  deviceName             String?
+  location               String?
+  deviceType             DeviceType?
+  appVersion             String?
+  claimedDeviceId        String?     @db.Uuid
+  expiresAt              DateTime
+  usedAt                 DateTime?
+  createdAt              DateTime    @default(now())
+}
+
+model MediaAsset {
+  id              String    @id @default(uuid()) @db.Uuid
+  title           String
+  description     String?
+  type            MediaType
+  activeVersionId String?   @unique @db.Uuid
+  createdByUserId String?   @db.Uuid
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+
+  activeVersion   MediaVersion?     @relation("ActiveMediaVersion", fields: [activeVersionId], references: [id], onDelete: SetNull)
+  createdByUser   User?             @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+  versions        MediaVersion[]    @relation("MediaAssetVersions")
+  playlistItems   PlaylistItem[]
+  schedules       Schedule[]
+  deviceCurrentOf Device[]          @relation("DeviceCurrentMedia")
+  auditLogs       AuditLog[]
+
+  @@index([type])
+  @@index([deletedAt])
+}
+
+model MediaVersion {
+  id              String   @id @default(uuid()) @db.Uuid
+  mediaAssetId    String   @db.Uuid
+  versionNumber   Int
+  storageKey      String   @unique
+  mimeType        String
+  sizeBytes       BigInt
+  sha256          String
+  durationSeconds Float?
+  width           Int?
+  height          Int?
+  createdAt       DateTime @default(now())
+
+  mediaAsset       MediaAsset         @relation("MediaAssetVersions", fields: [mediaAssetId], references: [id], onDelete: Cascade)
+  activeFor        MediaAsset?        @relation("ActiveMediaVersion")
+  deviceStates     DeviceMediaState[]
+  uploadSessions   UploadSession[]
+
+  @@unique([mediaAssetId, versionNumber])
+  @@index([sha256])
+}
+
+model UploadSession {
+  id           String       @id @default(uuid()) @db.Uuid
+  userId       String       @db.Uuid
+  mediaAssetId String?      @db.Uuid
+  mediaType    MediaType
+  title        String
+  fileName     String
+  mimeType     String
+  sizeBytes    BigInt
+  storageKey   String       @unique
+  status       UploadStatus @default(PENDING)
+  mediaVersionId String?    @db.Uuid
+  expiresAt    DateTime
+  createdAt    DateTime     @default(now())
+  completedAt  DateTime?
+
+  mediaVersion MediaVersion? @relation(fields: [mediaVersionId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([mediaAssetId])
+  @@index([status])
+}
+
+model Playlist {
+  id          String     @id @default(uuid()) @db.Uuid
+  title       String
+  description String?
+  shuffle     Boolean    @default(false)
+  repeatMode  RepeatMode @default(NONE)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  items     PlaylistItem[]
+  schedules Schedule[]
+}
+
+model PlaylistItem {
+  id           String   @id @default(uuid()) @db.Uuid
+  playlistId   String   @db.Uuid
+  mediaAssetId String   @db.Uuid
+  position     Int
+  createdAt    DateTime @default(now())
+
+  playlist   Playlist   @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  @@unique([playlistId, position])
+  @@index([mediaAssetId])
+}
+
+model Schedule {
+  id                  String       @id @default(uuid()) @db.Uuid
+  title               String
+  deviceId            String       @db.Uuid
+  mediaAssetId        String?      @db.Uuid
+  playlistId          String?      @db.Uuid
+  scheduleType        ScheduleType
+  localTime           String?
+  timezone            String       @default("Asia/Taipei")
+  daysOfWeek          Int[]        @default([])
+  startDate           DateTime?
+  endDate             DateTime?
+  oneTimeAt           DateTime?
+  enabled             Boolean      @default(true)
+  volume              Float        @default(0.8)
+  repeatCount         Int          @default(1)
+  latePlaybackMinutes Int          @default(30)
+  priority            Int          @default(50)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  device     Device      @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  mediaAsset MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+  playlist   Playlist?   @relation(fields: [playlistId], references: [id], onDelete: Restrict)
+
+  @@index([deviceId, enabled])
+  @@index([mediaAssetId])
+  @@index([playlistId])
+}
+
+model DeviceMediaState {
+  id               String         @id @default(uuid()) @db.Uuid
+  deviceId         String         @db.Uuid
+  mediaVersionId   String         @db.Uuid
+  status           DownloadStatus @default(PENDING)
+  downloadProgress Float          @default(0)
+  localReady       Boolean        @default(false)
+  lastAttemptAt    DateTime?
+  downloadedAt     DateTime?
+  verifiedAt       DateTime?
+  failureReason    String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  device       Device       @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  mediaVersion MediaVersion @relation(fields: [mediaVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, mediaVersionId])
+  @@index([status])
+}
+
+model DeviceCommand {
+  id              String        @id @default(uuid()) @db.Uuid
+  deviceId        String        @db.Uuid
+  type            CommandType
+  payloadJson     Json          @default("{}")
+  status          CommandStatus @default(PENDING)
+  idempotencyKey  String?       @unique
+  expiresAt       DateTime
+  createdAt       DateTime      @default(now())
+  acknowledgedAt  DateTime?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  failureReason   String?
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, status, createdAt])
+  @@index([expiresAt])
+}
+
+model CallSession {
+  id                String     @id @default(uuid()) @db.Uuid
+  deviceId          String     @db.Uuid
+  initiatedByUserId String?    @db.Uuid
+  roomName          String     @unique
+  status            CallStatus @default(CREATED)
+  createdAt         DateTime   @default(now())
+  answeredAt        DateTime?
+  endedAt           DateTime?
+  endReason         String?
+
+  device          Device       @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  initiatedByUser User?        @relation(fields: [initiatedByUserId], references: [id], onDelete: SetNull)
+  signals         CallSignal[]
+
+  @@index([deviceId, status])
+  @@index([createdAt])
+}
+
+model CallSignal {
+  id          String   @id @default(uuid()) @db.Uuid
+  callId      String   @db.Uuid
+  sender      String
+  recipient   String
+  signalType  String
+  payloadJson Json
+  sequence    Int
+  createdAt   DateTime @default(now())
+
+  call CallSession @relation(fields: [callId], references: [id], onDelete: Cascade)
+
+  @@unique([callId, sequence])
+  @@index([callId, recipient, sequence])
+}
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String?  @db.Uuid
+  deviceId     String?  @db.Uuid
+  mediaAssetId String?  @db.Uuid
+  action       String
+  metadataJson Json     @default("{}")
+  createdAt    DateTime @default(now())
+
+  user       User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  device     Device?     @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  mediaAsset MediaAsset? @relation(fields: [mediaAssetId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([deviceId])
+  @@index([action])
+  @@index([createdAt])
+}

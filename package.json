@@ -1,0 +1,25 @@
+{
+  "name": "amahlink",
+  "private": true,
+  "version": "1.0.0",
+  "packageManager": "pnpm@11.9.0",
+  "scripts": {
+    "dev": "pnpm --filter @amahlink/web dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "db:generate": "pnpm --filter @amahlink/web prisma generate",
+    "db:migrate": "pnpm --filter @amahlink/web prisma migrate deploy",
+    "db:migrate:dev": "pnpm --filter @amahlink/web prisma migrate dev",
+    "seed:admin": "tsx scripts/seed-admin.ts",
+    "verify:env": "scripts/verify-environment.sh",
+    "android:debug": "cd apps/android && ./gradlew assembleDebug",
+    "android:release": "scripts/create-release.sh"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.8",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+GRADLE_VERSION="${GRADLE_VERSION:-8.9}"
+BASE_DIR="$(cd "$(dirname "$0")" && pwd)"
+GRADLE_HOME="$BASE_DIR/.gradle/gradle-$GRADLE_VERSION"
+GRADLE_BIN="$GRADLE_HOME/bin/gradle"
+
+if [ ! -x "$GRADLE_BIN" ]; then
+  mkdir -p "$BASE_DIR/.gradle"
+  ZIP="$BASE_DIR/.gradle/gradle-$GRADLE_VERSION-bin.zip"
+  URL="https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip"
+  echo "Downloading Gradle $GRADLE_VERSION..."
+  curl -fsSL "$URL" -o "$ZIP"
+  unzip -q "$ZIP" -d "$BASE_DIR/.gradle"
+fi
+
+exec "$GRADLE_BIN" "$@"

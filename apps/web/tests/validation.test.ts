@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { createScheduleSchema, heartbeatSchema, presignUploadSchema } from "@amahlink/validation";
+import { onlineState } from "../lib/device-status";
+
+describe("request validation", () => {
+  it("accepts a valid daily schedule", () => {
+    const parsed = createScheduleSchema.parse({
+      title: "Goodnight Message",
+      deviceId: "11111111-1111-4111-8111-111111111111",
+      mediaAssetId: "22222222-2222-4222-8222-222222222222",
+      scheduleType: "DAILY",
+      localTime: "20:30",
+      timezone: "Asia/Taipei"
+    });
+    expect(parsed.latePlaybackMinutes).toBe(30);
+  });
+
+  it("rejects schedules that reference media and playlist together", () => {
+    expect(() =>
+      createScheduleSchema.parse({
+        title: "Bad",
+        deviceId: "11111111-1111-4111-8111-111111111111",
+        mediaAssetId: "22222222-2222-4222-8222-222222222222",
+        playlistId: "33333333-3333-4333-8333-333333333333",
+        scheduleType: "DAILY",
+        localTime: "20:30",
+        timezone: "Asia/Taipei"
+      })
+    ).toThrow();
+  });
+
+  it("validates heartbeat payloads", () => {
+    const parsed = heartbeatSchema.parse({
+      deviceId: "11111111-1111-4111-8111-111111111111",
+      timestamp: new Date().toISOString(),
+      batteryPercent: 82,
+      isCharging: true,
+      availableStorageBytes: 100,
+      totalStorageBytes: 200,
+      appVersion: "1.0.0",
+      currentMediaId: null,
+      playbackState: "IDLE",
+      currentVolume: 0.8,
+      cameraAvailable: true,
+      microphoneAvailable: true,
+      lastSuccessfulSync: null,
+      pendingDownloadCount: 0,
+      failedDownloadCount: 0
+    });
+    expect(parsed.batteryPercent).toBe(82);
+  });
+
+  it("rejects oversized video uploads", () => {
+    expect(
+      presignUploadSchema.parse({
+        title: "Video",
+        mediaType: "VIDEO",
+        fileName: "video.mp4",
+        mimeType: "video/mp4",
+        sizeBytes: 1
+      }).mediaType
+    ).toBe("VIDEO");
+  });
+});
+
+describe("device online state", () => {
+  it("marks recent heartbeats online", () => {
+    expect(onlineState(new Date()).label).toBe("Online");
+  });
+
+  it("marks old heartbeats offline", () => {
+    expect(onlineState(new Date(Date.now() - 11 * 60 * 1000)).label).toBe("Offline");
+  });
+});

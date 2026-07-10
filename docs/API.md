@@ -1,0 +1,100 @@
+# API
+
+All JSON responses use:
+
+```json
+{ "ok": true, "data": {} }
+```
+
+Errors use:
+
+```json
+{ "ok": false, "error": { "message": "..." } }
+```
+
+Dashboard mutations require the session cookie and `x-csrf-token` matching the readable `amahlink_csrf` cookie. Tablet endpoints require `Authorization: Bearer <deviceToken>`.
+
+## Authentication
+
+- `POST /api/auth/login`
+- `POST /api/auth/logout`
+- `GET /api/auth/session`
+- `POST /api/auth/change-password`
+
+## Pairing
+
+- `POST /api/tablet/pairing/start`: tablet requests a code and pending token
+- `GET /api/tablet/pairing/status`: tablet polls until Dad claims code
+- `POST /api/pairing/claim`: dashboard enters tablet code
+- `POST /api/pairing/create`: dashboard-created fallback code
+- `POST /api/tablet/pair`: fallback tablet manual code entry
+- `POST /api/devices/:id/unpair`
+
+## Devices and Heartbeat
+
+- `GET /api/devices`
+- `GET /api/devices/:id`
+- `PATCH /api/devices/:id`
+- `GET /api/devices/:id/status`
+- `POST /api/tablet/heartbeat`
+
+## Sync
+
+- `GET /api/tablet/sync?revision=18`
+- `POST /api/tablet/sync/report`
+- `POST /api/tablet/media-status`
+
+## Media and Uploads
+
+- `GET /api/media`
+- `POST /api/media`
+- `GET /api/media/:id`
+- `PATCH /api/media/:id`
+- `DELETE /api/media/:id`
+- `POST /api/media/:id/replace`
+- `GET /api/media/:id/preview-url`
+- `POST /api/uploads/presign`
+- `POST /api/uploads/complete`
+
+## Playlists and Schedules
+
+- `GET /api/playlists`
+- `POST /api/playlists`
+- `GET /api/playlists/:id`
+- `PATCH /api/playlists/:id`
+- `DELETE /api/playlists/:id`
+- `POST /api/playlists/:id/items`
+- `PATCH /api/playlists/:id/items/reorder`
+- `DELETE /api/playlists/:id/items/:itemId`
+- `GET /api/schedules`
+- `POST /api/schedules`
+- `GET /api/schedules/:id`
+- `PATCH /api/schedules/:id`
+- `DELETE /api/schedules/:id`
+- `POST /api/schedules/:id/enable`
+- `POST /api/schedules/:id/disable`
+
+## Commands
+
+- `POST /api/devices/:id/commands`
+- `GET /api/tablet/commands`
+- `POST /api/tablet/commands/:id/ack`
+- `POST /api/tablet/commands/:id/start`
+- `POST /api/tablet/commands/:id/complete`
+- `POST /api/tablet/commands/:id/fail`
+
+## Calls
+
+- `POST /api/calls`
+- `GET /api/calls/:id`
+- `POST /api/calls/:id/answer`
+- `POST /api/calls/:id/end`
+- `POST /api/calls/:id/token`: compatibility endpoint returning WebRTC config
+- `GET /api/calls/:id/signals`
+- `POST /api/calls/:id/signals`
+
+## Android Releases
+
+- `GET /api/tablet/app-version`
+- `GET /api/admin/android-releases`
+- `POST /api/admin/android-releases`
