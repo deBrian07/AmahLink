@@ -22,4 +22,4 @@ ENV PORT=3000
 WORKDIR /app
 COPY --from=build /app ./
 EXPOSE 3000
-CMD ["node", "apps/web/.next/standalone/apps/web/server.js"]
+CMD ["sh", "-c", "HOSTNAME=0.0.0.0 node apps/web/.next/standalone/apps/web/server.js"]
