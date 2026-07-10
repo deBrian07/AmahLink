@@ -6,12 +6,16 @@ import { env, requiredEnv } from "./env";
 
 let client: S3Client | null = null;
 
+function forcePathStyle() {
+  return ["1", "true", "yes"].includes(env("STORAGE_FORCE_PATH_STYLE", "false").toLowerCase());
+}
+
 export function storageClient() {
   if (client) return client;
   client = new S3Client({
     endpoint: requiredEnv("STORAGE_ENDPOINT"),
     region: env("STORAGE_REGION", "auto"),
-    forcePathStyle: true,
+    forcePathStyle: forcePathStyle(),
     credentials: {
       accessKeyId: requiredEnv("STORAGE_ACCESS_KEY_ID"),
       secretAccessKey: requiredEnv("STORAGE_SECRET_ACCESS_KEY")

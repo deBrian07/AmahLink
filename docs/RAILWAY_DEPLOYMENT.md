@@ -30,6 +30,7 @@ Copy `.env.example` into Railway variables and set real values:
 - `ADMIN_EMAIL`: first admin email
 - `ADMIN_INITIAL_PASSWORD`: first admin password
 - `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`: Railway Storage S3-compatible credentials
+- `STORAGE_FORCE_PATH_STYLE`: set to `false` for current Railway Buckets unless the bucket credentials tab says path-style is required
 - `PAIRING_SECRET`: random secret for pairing-code hashing
 - `DEVICE_TOKEN_SECRET`: random secret for device-token hashing
 - `ENCRYPTION_KEY`: reserved for future encrypted fields
