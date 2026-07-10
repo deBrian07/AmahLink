@@ -198,6 +198,14 @@ class TabletViewModel @Inject constructor(
         viewModelScope.launch { preferences.setServerUrl(url) }
     }
 
+    fun setPresence(state: String) {
+        viewModelScope.launch {
+            preferences.setPresenceState(state)
+            diagnostics.log("presence_changed", state)
+            runCatching { heartbeatRepository.send(playbackState = if (_ui.value.inCall) "CALLING" else "IDLE") }
+        }
+    }
+
     fun unpair() {
         viewModelScope.launch { preferences.unpair() }
     }
@@ -249,25 +257,65 @@ fun PairingScreen(ui: TabletUiState) {
 fun HomeScreen(ui: TabletUiState, viewModel: TabletViewModel) {
     var taps by remember { mutableIntStateOf(0) }
     var showPin by remember { mutableStateOf(false) }
-    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFF8FAF7)) {
-        Column(modifier = Modifier.fillMaxSize().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("♥", fontSize = 54.sp, color = Color(0xFFB42318), modifier = Modifier.clickable {
-                taps += 1
-                if (taps >= 5) showPin = true
-            })
-            Box(
-                modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 18.dp).background(Color.White, RoundedCornerShape(8.dp)),
-                contentAlignment = Alignment.Center
+    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFF4F6F2)) {
+        Box(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(24.dp)
             ) {
-                Text("家人的照片", fontSize = 46.sp, color = Color(0xFF256A5B))
+                PresenceButton(
+                    modifier = Modifier.weight(1f).fillMaxSize(),
+                    symbol = "🛏",
+                    label = "在床上",
+                    selected = ui.settings?.presenceState == "IN_BED",
+                    color = Color(0xFF237A57),
+                    onClick = { viewModel.setPresence("IN_BED") }
+                )
+                PresenceButton(
+                    modifier = Modifier.weight(1f).fillMaxSize(),
+                    symbol = "🚪",
+                    label = "不在床上",
+                    selected = ui.settings?.presenceState == "AWAY",
+                    color = Color(0xFF9A5B20),
+                    onClick = { viewModel.setPresence("AWAY") }
+                )
             }
-            Text("下一個影片", fontSize = 26.sp, color = Color(0xFF66736B))
-            Text("今天晚上 8:30", fontSize = 44.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(18.dp))
-            Text(if (ui.connected) "● 已連線" else "● 未連線", fontSize = 26.sp, color = if (ui.connected) Color(0xFF16805A) else Color(0xFFB42318))
+            Text(
+                "♥",
+                fontSize = 24.sp,
+                color = if (ui.connected) Color(0xFF237A57) else Color(0xFF9B2C2C),
+                modifier = Modifier.align(Alignment.TopCenter).clickable {
+                    taps += 1
+                    if (taps >= 5) showPin = true
+                }
+            )
         }
     }
     if (showPin || ui.adminOpen) AdminDialog(ui, viewModel) { showPin = false }
+}
+
+@Composable
+private fun PresenceButton(
+    modifier: Modifier,
+    symbol: String,
+    label: String,
+    selected: Boolean,
+    color: Color,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = if (selected) color else Color.White)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(symbol, fontSize = 104.sp)
+            Spacer(Modifier.height(16.dp))
+            Text(label, fontSize = 40.sp, fontWeight = FontWeight.Bold, color = if (selected) Color.White else Color(0xFF202621))
+            Text(if (selected) "✓" else "", fontSize = 44.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        }
+    }
 }
 
 @Composable

@@ -46,7 +46,8 @@ class HeartbeatRepository @Inject constructor(
             microphoneAvailable = context.packageManager.hasSystemFeature("android.hardware.microphone"),
             lastSuccessfulSync = null,
             pendingDownloadCount = media.count { it.downloadState in listOf("PENDING", "DOWNLOADING", "VERIFYING") },
-            failedDownloadCount = media.count { it.downloadState == "FAILED" }
+            failedDownloadCount = media.count { it.downloadState == "FAILED" },
+            presenceState = settings.presenceState
         )
         ApiFactory.create(settings.serverUrl).heartbeat("Bearer $token", request)
     }

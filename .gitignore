@@ -18,6 +18,7 @@ apps/web/prisma/dev.db
 apps/web/prisma/dev.db-journal
 
 apps/android/.gradle
+apps/android/.kotlin
 apps/android/build
 apps/android/app/build
 apps/android/local.properties

@@ -24,7 +24,13 @@ export async function POST(request: Request) {
         microphoneAvailable: body.microphoneAvailable,
         lastSuccessfulSyncAt: body.lastSuccessfulSync ? new Date(body.lastSuccessfulSync) : null,
         pendingDownloadCount: body.pendingDownloadCount,
-        failedDownloadCount: body.failedDownloadCount
+        failedDownloadCount: body.failedDownloadCount,
+        ...(body.presenceState
+          ? {
+              presenceState: body.presenceState,
+              presenceUpdatedAt: body.presenceState === device.presenceState ? device.presenceUpdatedAt : new Date(body.timestamp)
+            }
+          : {})
       }
     });
     return ok({ deviceId: updated.id, manifestRevision: updated.manifestRevision });

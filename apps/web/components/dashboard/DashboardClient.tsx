@@ -1,7 +1,7 @@
 "use client";
 
-import type { Device, DeviceMediaState, MediaAsset, MediaVersion, Playlist, Schedule } from "@prisma/client";
-import { LogOut } from "lucide-react";
+import type { DeviceMediaState, MediaAsset, MediaVersion, Playlist, Schedule } from "@prisma/client";
+import { CalendarDays, Home, Library, LogOut, Settings } from "lucide-react";
 import { useState } from "react";
 import { apiFetch } from "./api";
 import { CallPanel } from "./CallPanel";
@@ -10,29 +10,38 @@ import { MediaLibrary } from "./MediaLibrary";
 import { MediaUploader } from "./MediaUploader";
 import { PairingPanel } from "./PairingPanel";
 import { SchedulePanel } from "./SchedulePanel";
+import { StatusCard, type DeviceWithState } from "./StatusCard";
 
 type MediaItem = MediaAsset & { activeVersion: MediaVersion | null; versions: MediaVersion[]; schedules: Array<{ id: string }> };
 type ScheduleItem = Schedule & { mediaAsset: MediaAsset | null; playlist: Playlist | null };
+type View = "home" | "media" | "schedules" | "setup";
+
+const navigation: Array<{ id: View; label: string; icon: React.ReactNode }> = [
+  { id: "home", label: "Home", icon: <Home size={20} /> },
+  { id: "media", label: "Media", icon: <Library size={20} /> },
+  { id: "schedules", label: "Schedules", icon: <CalendarDays size={20} /> },
+  { id: "setup", label: "Setup", icon: <Settings size={20} /> }
+];
 
 export function DashboardClient({
   devices,
   media,
   states,
   schedules,
-  playlists
+  playlists,
+  userEmail
 }: {
-  devices: Device[];
+  devices: DeviceWithState[];
   media: MediaItem[];
   states: DeviceMediaState[];
   schedules: ScheduleItem[];
   playlists: Playlist[];
+  userEmail: string;
 }) {
+  const [view, setView] = useState<View>("home");
   const [calling, setCalling] = useState(false);
   const device = devices[0] ?? null;
   const reload = () => window.location.reload();
-  const firstVideo = media.find((item) => item.type === "VIDEO" && item.activeVersionId);
-  const firstAudio = media.find((item) => item.type === "AUDIO" && item.activeVersionId);
-  const firstMusic = media.find((item) => item.type === "MUSIC" && item.activeVersionId);
 
   async function logout() {
     await apiFetch("/api/auth/logout", { method: "POST", body: "{}" });
@@ -41,30 +50,86 @@ export function DashboardClient({
 
   return (
     <>
-      <div className="flex justify-end">
-        <button type="button" onClick={logout} className="flex items-center gap-2 rounded-md border border-[#cfd9d1] bg-white px-3 py-2 text-sm font-semibold">
-          <LogOut size={16} /> Sign out
-        </button>
-      </div>
-      <div className="dashboard-grid mt-4">
-        <div className="grid gap-4">
-          <CommandPanel
-            deviceId={device?.id ?? null}
-            firstVideoId={firstVideo?.id}
-            firstAudioId={firstAudio?.id}
-            firstMusicId={firstMusic?.id}
-            firstPlaylistId={playlists[0]?.id}
-            onStartCall={() => setCalling(true)}
-          />
-          <CallPanel deviceId={device?.id ?? null} active={calling} onClose={() => setCalling(false)} />
-          <MediaUploader onUploaded={reload} />
-          <MediaLibrary media={media} states={states} onChanged={reload} />
+      <header className="border-b border-[#dbe4dc] bg-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
+          <div>
+            <p className="text-sm font-semibold text-[#256a5b]">AmahLink</p>
+            <h1 className="text-xl font-semibold sm:text-2xl">Grandma</h1>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-sm text-[#66736b] sm:inline">{userEmail}</span>
+            <button type="button" onClick={logout} className="flex min-h-10 items-center gap-2 rounded-md border border-[#cfd9d1] bg-white px-3 text-sm font-semibold" title="Sign out">
+              <LogOut size={17} /> <span className="hidden sm:inline">Sign out</span>
+            </button>
+          </div>
         </div>
-        <aside className="grid content-start gap-4">
-          <PairingPanel />
-          <SchedulePanel devices={devices} media={media} playlists={playlists} schedules={schedules} onChanged={reload} />
-        </aside>
+      </header>
+
+      <nav className="border-b border-[#dbe4dc] bg-white" aria-label="Dashboard sections">
+        <div className="mx-auto grid max-w-6xl grid-cols-4 px-2 sm:flex sm:px-6">
+          {navigation.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setView(item.id)}
+              aria-current={view === item.id ? "page" : undefined}
+              className={`flex min-h-14 items-center justify-center gap-2 border-b-2 px-3 text-sm font-semibold ${view === item.id ? "border-[#256a5b] text-[#16493f]" : "border-transparent text-[#66736b]"}`}
+            >
+              {item.icon}<span className="hidden min-[390px]:inline">{item.label}</span>
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-7">
+        {view === "home" ? (
+          <div className="grid gap-5 lg:grid-cols-[1.08fr_0.92fr]">
+            <StatusCard device={device} />
+            <div className="grid content-start gap-5">
+              <CommandPanel deviceId={device?.id ?? null} media={media} playlists={playlists} onStartCall={() => setCalling(true)} />
+              <CallPanel deviceId={device?.id ?? null} active={calling} onClose={() => setCalling(false)} />
+              <UpcomingSchedules schedules={schedules} onOpen={() => setView("schedules")} />
+            </div>
+          </div>
+        ) : null}
+
+        {view === "media" ? (
+          <div className="grid gap-5 lg:grid-cols-[0.78fr_1.22fr]">
+            <MediaUploader onUploaded={reload} />
+            <MediaLibrary media={media} states={states} onChanged={reload} />
+          </div>
+        ) : null}
+
+        {view === "schedules" ? <div className="mx-auto max-w-3xl"><SchedulePanel devices={devices} media={media} playlists={playlists} schedules={schedules} onChanged={reload} /></div> : null}
+
+        {view === "setup" ? (
+          <div className="mx-auto max-w-2xl">
+            <PairingPanel />
+            <p className="mt-5 text-center text-sm text-[#66736b]">Signed in as {userEmail}</p>
+          </div>
+        ) : null}
       </div>
     </>
+  );
+}
+
+function UpcomingSchedules({ schedules, onOpen }: { schedules: ScheduleItem[]; onOpen: () => void }) {
+  const active = schedules.filter((schedule) => schedule.enabled).slice(0, 3);
+  return (
+    <section className="rounded-lg border border-[#dbe4dc] bg-white p-5 shadow-sm">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Coming up</h2>
+        <button type="button" onClick={onOpen} className="text-sm font-semibold text-[#256a5b]">View schedules</button>
+      </div>
+      <div className="mt-3 grid gap-2">
+        {active.length === 0 ? <p className="text-sm text-[#66736b]">Nothing scheduled yet.</p> : null}
+        {active.map((schedule) => (
+          <div key={schedule.id} className="flex items-center justify-between gap-3 border-t border-[#edf1ed] py-3 first:border-0">
+            <p className="font-medium">{schedule.title}</p>
+            <p className="shrink-0 text-sm text-[#66736b]">{schedule.localTime ?? "One time"}</p>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

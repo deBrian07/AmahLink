@@ -45,9 +45,11 @@ describe("request validation", () => {
       microphoneAvailable: true,
       lastSuccessfulSync: null,
       pendingDownloadCount: 0,
-      failedDownloadCount: 0
+      failedDownloadCount: 0,
+      presenceState: "IN_BED"
     });
     expect(parsed.batteryPercent).toBe(82);
+    expect(parsed.presenceState).toBe("IN_BED");
   });
 
   it("rejects oversized video uploads", () => {
@@ -66,6 +68,10 @@ describe("request validation", () => {
 describe("device online state", () => {
   it("marks recent heartbeats online", () => {
     expect(onlineState(new Date()).label).toBe("Online");
+  });
+
+  it("accepts serialized heartbeat dates from the client dashboard", () => {
+    expect(onlineState(new Date().toISOString()).label).toBe("Online");
   });
 
   it("marks old heartbeats offline", () => {

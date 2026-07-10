@@ -1,8 +1,8 @@
 import type { Device, DeviceMediaState, MediaAsset, MediaVersion } from "@prisma/client";
-import { Battery, CheckCircle2, CircleAlert, HardDrive, PlugZap, Tablet, Wifi } from "lucide-react";
+import { Battery, BedDouble, CheckCircle2, ChevronDown, CircleAlert, DoorOpen, HardDrive, PlugZap, Tablet, Wifi } from "lucide-react";
 import { formatBytes, onlineState, relativeTime } from "@/lib/device-status";
 
-type DeviceWithState = Device & {
+export type DeviceWithState = Device & {
   currentMedia: Pick<MediaAsset, "id" | "title" | "type"> | null;
   mediaStates: Array<DeviceMediaState & { mediaVersion: MediaVersion & { mediaAsset: MediaAsset } }>;
 };
@@ -10,9 +10,9 @@ type DeviceWithState = Device & {
 export function StatusCard({ device }: { device: DeviceWithState | null }) {
   if (!device) {
     return (
-      <section className="rounded-lg border border-[#dbe4dc] bg-white p-5">
-        <h2 className="text-xl font-semibold">Grandma's Bedside Tablet</h2>
-        <p className="mt-3 text-[#66736b]">No tablet is paired yet. Create a pairing code below and enter it on the Android tablet.</p>
+      <section className="rounded-lg border border-[#dbe4dc] bg-white p-6">
+        <h2 className="text-xl font-semibold">Connect Grandma's tablet</h2>
+        <p className="mt-2 text-[#66736b]">Open Setup and enter the six-digit number shown on the tablet.</p>
       </section>
     );
   }
@@ -20,34 +20,61 @@ export function StatusCard({ device }: { device: DeviceWithState | null }) {
   const failed = device.mediaStates.filter((item) => item.status === "FAILED").length;
   const pending = device.mediaStates.filter((item) => ["PENDING", "DOWNLOADING", "VERIFYING"].includes(item.status)).length;
   const ready = failed === 0 && pending === 0;
+  const presence = device.presenceState === "IN_BED"
+    ? { label: "Grandma is in bed", detail: "Marked by the nurse", icon: <BedDouble size={32} />, style: "bg-emerald-50 text-emerald-900 border-emerald-200" }
+    : device.presenceState === "AWAY"
+      ? { label: "Grandma is away from bed", detail: "Marked by the nurse", icon: <DoorOpen size={32} />, style: "bg-amber-50 text-amber-900 border-amber-200" }
+      : { label: "Bed status not marked yet", detail: "Ask the nurse to tap one button on the tablet", icon: <CircleAlert size={32} />, style: "bg-[#f4f6f2] text-[#39433d] border-[#dbe4dc]" };
   return (
-    <section className="rounded-lg border border-[#dbe4dc] bg-white p-5 shadow-sm">
+    <section className="rounded-lg border border-[#dbe4dc] bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-sm font-medium text-[#256a5b]">{device.location}</p>
-          <h2 className="mt-1 text-2xl font-semibold">{device.name}</h2>
+          <h2 className="text-xl font-semibold">Grandma's tablet</h2>
+          <p className="mt-1 text-sm text-[#66736b]">{device.location}</p>
         </div>
         <span className={`rounded-full px-3 py-1 text-sm font-semibold ${state.tone === "online" ? "bg-emerald-100 text-emerald-800" : state.tone === "warning" ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-800"}`}>
           {state.label}
         </span>
       </div>
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <Metric icon={<Wifi size={18} />} label="Last connection" value={relativeTime(device.lastSeenAt)} />
-        <Metric icon={<CheckCircle2 size={18} />} label="Last synchronization" value={relativeTime(device.lastSuccessfulSyncAt)} />
-        <Metric icon={<Battery size={18} />} label="Battery" value={device.batteryPercent === null ? "Unknown" : `${device.batteryPercent}%`} />
-        <Metric icon={<PlugZap size={18} />} label="Charging" value={device.isCharging ? "Yes" : "No"} />
-        <Metric icon={<HardDrive size={18} />} label="Storage remaining" value={`${formatBytes(device.availableStorageBytes)} / ${formatBytes(device.totalStorageBytes)}`} />
-        <Metric icon={<Tablet size={18} />} label="Application version" value={device.appVersion ?? "Unknown"} />
+      <div className={`mt-5 flex items-center gap-4 rounded-lg border p-4 ${presence.style}`}>
+        <div className="shrink-0">{presence.icon}</div>
+        <div>
+          <p className="text-lg font-semibold">{presence.label}</p>
+          <p className="text-sm opacity-75">{presence.detail}{device.presenceUpdatedAt ? ` · ${relativeTime(device.presenceUpdatedAt)}` : ""}</p>
+        </div>
       </div>
 
-      <div className="mt-5 rounded-md bg-[#f3f7f3] p-4">
-        <p className="text-sm text-[#66736b]">Current media</p>
-        <p className="mt-1 font-semibold">{device.currentMedia?.title ?? "None"}</p>
-        <p className="mt-3 text-sm text-[#66736b]">Media status</p>
-        <p className="mt-1 font-semibold">{ready ? "Everything downloaded" : `${pending} pending, ${failed} failed`}</p>
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <Summary label="Battery" value={device.batteryPercent === null ? "Unknown" : `${device.batteryPercent}%${device.isCharging ? " · Charging" : ""}`} />
+        <Summary label="Playing now" value={device.currentMedia?.title ?? "Nothing"} />
+        <Summary label="Media" value={ready ? "All ready" : `${pending} pending, ${failed} failed`} danger={failed > 0} />
       </div>
+
+      <details className="group mt-4 border-t border-[#e4ebe5] pt-4">
+        <summary className="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-[#4e5d54]">
+          Tablet details
+          <ChevronDown size={18} className="transition-transform group-open:rotate-180" />
+        </summary>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <Metric icon={<Wifi size={18} />} label="Last connection" value={relativeTime(device.lastSeenAt)} />
+          <Metric icon={<CheckCircle2 size={18} />} label="Last synchronization" value={relativeTime(device.lastSuccessfulSyncAt)} />
+          <Metric icon={<Battery size={18} />} label="Battery" value={device.batteryPercent === null ? "Unknown" : `${device.batteryPercent}%`} />
+          <Metric icon={<PlugZap size={18} />} label="Charging" value={device.isCharging ? "Yes" : "No"} />
+          <Metric icon={<HardDrive size={18} />} label="Storage remaining" value={`${formatBytes(device.availableStorageBytes)} / ${formatBytes(device.totalStorageBytes)}`} />
+          <Metric icon={<Tablet size={18} />} label="App version" value={device.appVersion ?? "Unknown"} />
+        </div>
+      </details>
     </section>
+  );
+}
+
+function Summary({ label, value, danger = false }: { label: string; value: string; danger?: boolean }) {
+  return (
+    <div className="rounded-md bg-[#f4f6f2] px-4 py-3">
+      <p className="text-xs font-medium text-[#66736b]">{label}</p>
+      <p className={`mt-1 font-semibold ${danger ? "text-[#b42318]" : ""}`}>{value}</p>
+    </div>
   );
 }
 

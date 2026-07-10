@@ -1,6 +1,16 @@
-export function onlineState(lastSeenAt: Date | null | undefined) {
+type DateLike = Date | string | null | undefined;
+
+function asDate(value: DateLike) {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function onlineState(lastSeenAt: DateLike) {
   if (!lastSeenAt) return { label: "Offline", tone: "offline" as const };
-  const ageMs = Date.now() - lastSeenAt.getTime();
+  const date = asDate(lastSeenAt);
+  if (!date) return { label: "Offline", tone: "offline" as const };
+  const ageMs = Date.now() - date.getTime();
   if (ageMs <= 2 * 60 * 1000) return { label: "Online", tone: "online" as const };
   if (ageMs <= 10 * 60 * 1000) return { label: "Possibly disconnected", tone: "warning" as const };
   return { label: "Offline", tone: "offline" as const };
@@ -19,7 +29,8 @@ export function formatBytes(value: bigint | number | null | undefined) {
   return `${size.toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
 }
 
-export function relativeTime(date: Date | null | undefined) {
+export function relativeTime(value: DateLike) {
+  const date = asDate(value);
   if (!date) return "Never";
   const seconds = Math.max(0, Math.round((Date.now() - date.getTime()) / 1000));
   if (seconds < 60) return `${seconds} seconds ago`;

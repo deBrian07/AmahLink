@@ -40,6 +40,12 @@ enum PlaybackState {
   ERROR
 }
 
+enum PresenceState {
+  UNKNOWN
+  IN_BED
+  AWAY
+}
+
 enum CommandType {
   PLAY_MEDIA_NOW
   PLAY_PLAYLIST_NOW
@@ -135,6 +141,8 @@ model Device {
   appVersion               String?
   currentMediaId           String?       @db.Uuid
   playbackState            PlaybackState @default(IDLE)
+  presenceState            PresenceState @default(UNKNOWN)
+  presenceUpdatedAt        DateTime?
   currentVolume            Float         @default(0.8)
   cameraAvailable          Boolean       @default(false)
   microphoneAvailable      Boolean       @default(false)

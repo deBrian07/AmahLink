@@ -22,7 +22,8 @@ data class AppSettings(
     val adminPin: String,
     val pairingId: String?,
     val pairingCode: String?,
-    val pendingDeviceToken: String?
+    val pendingDeviceToken: String?,
+    val presenceState: String
 ) {
     val paired: Boolean get() = !deviceId.isNullOrBlank() && !deviceToken.isNullOrBlank()
 }
@@ -38,6 +39,7 @@ class Preferences(private val context: Context) {
         val pairingId = stringPreferencesKey("pairing_id")
         val pairingCode = stringPreferencesKey("pairing_code")
         val pendingDeviceToken = stringPreferencesKey("pending_device_token")
+        val presenceState = stringPreferencesKey("presence_state")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -50,7 +52,8 @@ class Preferences(private val context: Context) {
             adminPin = prefs[Keys.adminPin] ?: "2468",
             pairingId = prefs[Keys.pairingId],
             pairingCode = prefs[Keys.pairingCode],
-            pendingDeviceToken = prefs[Keys.pendingDeviceToken]
+            pendingDeviceToken = prefs[Keys.pendingDeviceToken],
+            presenceState = prefs[Keys.presenceState] ?: "UNKNOWN"
         )
     }
 
@@ -82,6 +85,11 @@ class Preferences(private val context: Context) {
 
     suspend fun setServerUrl(url: String) {
         context.dataStore.edit { it[Keys.serverUrl] = url.trimEnd('/') }
+    }
+
+    suspend fun setPresenceState(state: String) {
+        require(state in setOf("IN_BED", "AWAY"))
+        context.dataStore.edit { it[Keys.presenceState] = state }
     }
 
     suspend fun unpair() {

@@ -1,28 +1,30 @@
 "use client";
 
-import { Pause, Phone, Play, RefreshCw, Square, Volume2 } from "lucide-react";
-import { useState } from "react";
+import type { MediaAsset, Playlist } from "@prisma/client";
+import { Pause, Phone, Play, RefreshCw, RotateCcw, Square } from "lucide-react";
+import { useMemo, useState } from "react";
 import { apiFetch } from "./api";
 
 export function CommandPanel({
   deviceId,
-  firstVideoId,
-  firstAudioId,
-  firstMusicId,
-  firstPlaylistId,
+  media,
+  playlists,
   onStartCall
 }: {
   deviceId: string | null;
-  firstVideoId?: string;
-  firstAudioId?: string;
-  firstMusicId?: string;
-  firstPlaylistId?: string;
+  media: MediaAsset[];
+  playlists: Playlist[];
   onStartCall: () => void;
 }) {
+  const choices = useMemo(() => [
+    ...media.filter((item) => item.activeVersionId).map((item) => ({ value: `media:${item.id}`, label: item.title })),
+    ...playlists.map((item) => ({ value: `playlist:${item.id}`, label: `${item.title} (playlist)` }))
+  ], [media, playlists]);
+  const [target, setTarget] = useState(choices[0]?.value ?? "");
   const [message, setMessage] = useState("");
 
   async function command(type: string, payload: Record<string, unknown> = {}) {
-    if (!deviceId) return setMessage("Pair a tablet first.");
+    if (!deviceId) return setMessage("Connect the tablet first in Setup.");
     setMessage("Sending...");
     try {
       await apiFetch(`/api/devices/${deviceId}/commands`, {
@@ -30,39 +32,60 @@ export function CommandPanel({
         headers: { "idempotency-key": `${type}-${Date.now()}` },
         body: JSON.stringify({ type, payload })
       });
-      setMessage("Command sent.");
+      setMessage("Sent to Grandma's tablet.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Command failed");
     }
   }
 
+  function playSelected() {
+    const [kind, id] = target.split(":");
+    if (!id) return setMessage("Add a video, audio message, or song first.");
+    void command(kind === "playlist" ? "PLAY_PLAYLIST_NOW" : "PLAY_MEDIA_NOW", kind === "playlist" ? { playlistId: id } : { mediaAssetId: id });
+  }
+
   return (
-    <section className="rounded-lg border border-[#dbe4dc] bg-white p-5 shadow-sm">
-      <h2 className="text-xl font-semibold">Remote controls</h2>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <Button icon={<Phone size={20} />} label="Call Grandma" onClick={onStartCall} primary />
-        <Button icon={<Play size={20} />} label="Play Video Now" onClick={() => command("PLAY_MEDIA_NOW", { mediaAssetId: firstVideoId })} disabled={!firstVideoId} />
-        <Button icon={<Volume2 size={20} />} label="Play Audio Now" onClick={() => command("PLAY_MEDIA_NOW", { mediaAssetId: firstAudioId })} disabled={!firstAudioId} />
-        <Button icon={<Play size={20} />} label="Play Music" onClick={() => firstPlaylistId ? command("PLAY_PLAYLIST_NOW", { playlistId: firstPlaylistId }) : command("PLAY_MEDIA_NOW", { mediaAssetId: firstMusicId })} disabled={!firstMusicId && !firstPlaylistId} />
-        <Button icon={<Pause size={20} />} label="Pause" onClick={() => command("PAUSE")} />
-        <Button icon={<Square size={20} />} label="Stop" onClick={() => command("STOP")} />
-        <Button icon={<RefreshCw size={20} />} label="Sync Tablet" onClick={() => command("SYNC_NOW")} />
+    <section className="rounded-lg border border-[#dbe4dc] bg-white p-5 shadow-sm sm:p-6">
+      <h2 className="text-xl font-semibold">Quick actions</h2>
+      <p className="mt-1 text-sm text-[#66736b]">Call Grandma or send something to the tablet.</p>
+
+      <button
+        type="button"
+        onClick={onStartCall}
+        disabled={!deviceId}
+        className="mt-5 flex min-h-16 w-full items-center justify-center gap-3 rounded-md bg-[#256a5b] px-5 py-4 text-lg font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+      >
+        <Phone size={24} /> Call Grandma
+      </button>
+
+      <div className="mt-5">
+        <label htmlFor="play-now" className="text-sm font-semibold">Play something now</label>
+        <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
+          <select id="play-now" value={target} onChange={(event) => setTarget(event.target.value)} className="min-h-12 rounded-md border border-[#cfd9d1] bg-white px-3">
+            {choices.length === 0 ? <option value="">No media added yet</option> : null}
+            {choices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+          </select>
+          <button type="button" onClick={playSelected} disabled={!target || !deviceId} className="flex min-h-12 items-center justify-center gap-2 rounded-md bg-[#1c241f] px-5 font-semibold text-white disabled:opacity-45">
+            <Play size={19} /> Play now
+          </button>
+        </div>
       </div>
-      {message ? <p className="mt-3 rounded-md bg-[#f3f7f3] px-3 py-2 text-sm">{message}</p> : null}
+
+      <div className="mt-5 flex flex-wrap gap-2 border-t border-[#e4ebe5] pt-4">
+        <Control icon={<Pause size={18} />} label="Pause" onClick={() => command("PAUSE")} disabled={!deviceId} />
+        <Control icon={<RotateCcw size={18} />} label="Resume" onClick={() => command("RESUME")} disabled={!deviceId} />
+        <Control icon={<Square size={17} />} label="Stop" onClick={() => command("STOP")} disabled={!deviceId} danger />
+        <Control icon={<RefreshCw size={18} />} label="Sync" onClick={() => command("SYNC_NOW")} disabled={!deviceId} />
+      </div>
+      {message ? <p role="status" className="mt-4 rounded-md bg-[#f3f7f3] px-3 py-2 text-sm">{message}</p> : null}
     </section>
   );
 }
 
-function Button({ icon, label, onClick, primary = false, disabled = false }: { icon: React.ReactNode; label: string; onClick: () => void; primary?: boolean; disabled?: boolean }) {
+function Control({ icon, label, onClick, disabled, danger = false }: { icon: React.ReactNode; label: string; onClick: () => void; disabled: boolean; danger?: boolean }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={`flex min-h-14 items-center justify-center gap-2 rounded-md px-4 py-3 font-semibold disabled:cursor-not-allowed disabled:opacity-45 ${primary ? "bg-[#256a5b] text-white" : "border border-[#cfd9d1] bg-white text-[#1c241f]"}`}
-    >
-      {icon}
-      {label}
+    <button type="button" onClick={onClick} disabled={disabled} className={`flex min-h-11 items-center gap-2 rounded-md border px-4 text-sm font-semibold disabled:opacity-40 ${danger ? "border-red-200 text-[#b42318]" : "border-[#cfd9d1]"}`}>
+      {icon} {label}
     </button>
   );
 }

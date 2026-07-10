@@ -14,6 +14,12 @@ if (keystoreFile.exists()) {
     keystoreFile.inputStream().use { keystoreProperties.load(it) }
 }
 
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.inputStream().use { localProperties.load(it) }
+}
+
 android {
     namespace = "com.amahlink.tablet"
     compileSdk = 35
@@ -26,7 +32,10 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "DEFAULT_SERVER_URL", "\"${project.findProperty("AMAHLINK_SERVER_URL") ?: "http://10.0.2.2:3000"}\"")
+        val serverUrl = localProperties.getProperty("AMAHLINK_SERVER_URL")
+            ?: project.findProperty("AMAHLINK_SERVER_URL")
+            ?: "http://10.0.2.2:3000"
+        buildConfigField("String", "DEFAULT_SERVER_URL", "\"$serverUrl\"")
     }
 
     signingConfigs {

@@ -59,7 +59,8 @@ export const heartbeatSchema = z.object({
   microphoneAvailable: z.boolean(),
   lastSuccessfulSync: z.string().datetime().nullable(),
   pendingDownloadCount: z.number().int().nonnegative(),
-  failedDownloadCount: z.number().int().nonnegative()
+  failedDownloadCount: z.number().int().nonnegative(),
+  presenceState: z.enum(["UNKNOWN", "IN_BED", "AWAY"]).optional()
 });
 
 export const presignUploadSchema = z.object({

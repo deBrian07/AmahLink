@@ -22,7 +22,8 @@ data class HeartbeatRequest(
     val microphoneAvailable: Boolean,
     val lastSuccessfulSync: String?,
     val pendingDownloadCount: Int,
-    val failedDownloadCount: Int
+    val failedDownloadCount: Int,
+    val presenceState: String
 )
 
 data class SyncResponse(
