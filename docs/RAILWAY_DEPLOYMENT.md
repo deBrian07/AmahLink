@@ -26,14 +26,12 @@ Copy `.env.example` into Railway variables and set real values:
 
 - `DATABASE_URL`: Railway PostgreSQL URL
 - `APP_URL`: deployed dashboard URL
-- `AUTH_SECRET`: random 32+ byte secret
+- `AUTH_SECRET`: optional; set one random value if you want stronger session/token hashing, otherwise leave blank for the private one-family deployment
 - `ADMIN_EMAIL`: first admin email
 - `ADMIN_INITIAL_PASSWORD`: first admin password
 - `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`: Railway Storage S3-compatible credentials
 - `STORAGE_FORCE_PATH_STYLE`: set to `false` for current Railway Buckets unless the bucket credentials tab says path-style is required
-- `PAIRING_SECRET`: random secret for pairing-code hashing
-- `DEVICE_TOKEN_SECRET`: random secret for device-token hashing
-- `ENCRYPTION_KEY`: reserved for future encrypted fields
+- `PAIRING_SECRET`, `DEVICE_TOKEN_SECRET`, `ENCRYPTION_KEY`: optional advanced separation; leave blank for the simple one-family deployment
 - `WEBRTC_ICE_SERVERS_JSON`: optional STUN/TURN config
 - upload limits and Android version variables as shown in `.env.example`
 

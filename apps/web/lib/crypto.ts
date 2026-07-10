@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
-import { env } from "./env";
 
 export function randomToken(bytes = 32): string {
   return crypto.randomBytes(bytes).toString("base64url");
@@ -11,7 +10,10 @@ export function sixDigitCode(): string {
 }
 
 export function hmacHash(value: string, secretName = "AUTH_SECRET"): string {
-  const secret = env(secretName, "development-secret-change-me");
+  const secret =
+    process.env[secretName] ??
+    process.env.AUTH_SECRET ??
+    "amahlink-dev-only-secret";
   return crypto.createHmac("sha256", secret).update(value).digest("hex");
 }
 
