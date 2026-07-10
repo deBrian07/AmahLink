@@ -57,6 +57,8 @@ Health check:
 /api/health
 ```
 
+The health endpoint is intentionally a lightweight liveness check so Railway can start the service before database migrations or storage verification are complete.
+
 ## Migration and Seed
 
 After first deploy, run migrations and seed the admin once from a Railway shell or Railway CLI session:
