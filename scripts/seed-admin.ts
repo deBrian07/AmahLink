@@ -9,20 +9,22 @@ async function main() {
   if (!email || !password) {
     throw new Error("ADMIN_EMAIL and ADMIN_INITIAL_PASSWORD are required");
   }
-  const existing = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
-  if (existing) {
-    console.log(`Admin already exists: ${existing.email}`);
-    return;
-  }
-  await prisma.user.create({
-    data: {
-      email: email.toLowerCase(),
-      passwordHash: await hashPassword(password),
+  const normalizedEmail = email.trim().toLowerCase();
+  const passwordHash = await hashPassword(password);
+  const user = await prisma.user.upsert({
+    where: { email: normalizedEmail },
+    update: {
+      passwordHash,
+      role: "ADMIN"
+    },
+    create: {
+      email: normalizedEmail,
+      passwordHash,
       displayName: "Dad",
       role: "ADMIN"
     }
   });
-  console.log(`Created admin account: ${email.toLowerCase()}`);
+  console.log(`Admin account ready: ${user.email}`);
 }
 
 main()
