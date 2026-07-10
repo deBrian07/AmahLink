@@ -12,16 +12,14 @@ RUN pnpm install --frozen-lockfile=false
 
 FROM deps AS build
 COPY . .
+ENV DATABASE_URL=postgresql://postgres:postgres@localhost:5432/amahlink_build
 RUN pnpm --filter @amahlink/web prisma generate
 RUN pnpm --filter @amahlink/web build
 
-FROM node:22-bookworm-slim AS runner
+FROM base AS runner
 ENV NODE_ENV=production
 ENV PORT=3000
 WORKDIR /app
-COPY --from=build /app/apps/web/.next/standalone ./
-COPY --from=build /app/apps/web/.next/static ./apps/web/.next/static
-COPY --from=build /app/apps/web/public ./apps/web/public
-COPY --from=build /app/apps/web/prisma ./apps/web/prisma
+COPY --from=build /app ./
 EXPOSE 3000
-CMD ["node", "apps/web/server.js"]
+CMD ["sh", "-c", "pnpm --filter @amahlink/web prisma migrate deploy && node apps/web/.next/standalone/apps/web/server.js"]
