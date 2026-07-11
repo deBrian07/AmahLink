@@ -370,7 +370,7 @@ model CallSignal {
   recipient   String
   signalType  String
   payloadJson Json
-  sequence    Int
+  sequence    Int      @default(autoincrement())
   createdAt   DateTime @default(now())
 
   call CallSession @relation(fields: [callId], references: [id], onDelete: Cascade)

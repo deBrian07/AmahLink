@@ -47,15 +47,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const body = signalSchema.parse(await request.json());
     const auth = await authorize(id, body.sender);
     if (auth.actor !== body.sender) return fail("Signal sender does not match authenticated actor", 403);
-    const latest = await prisma.callSignal.findFirst({ where: { callId: id }, orderBy: { sequence: "desc" } });
     const signal = await prisma.callSignal.create({
       data: {
         callId: id,
         sender: body.sender,
         recipient: body.recipient,
         signalType: body.signalType,
-        payloadJson: body.payload as Prisma.InputJsonValue,
-        sequence: (latest?.sequence ?? 0) + 1
+        payloadJson: body.payload as Prisma.InputJsonValue
       }
     });
     return ok({ signal });
