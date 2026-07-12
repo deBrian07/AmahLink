@@ -6,6 +6,7 @@ import com.amahlink.tablet.data.Preferences
 import com.amahlink.tablet.data.remote.ApiFactory
 import com.amahlink.tablet.data.remote.CallSignalRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +80,8 @@ class WebRtcCallController @Inject constructor(
                     api.callSignals(auth, callId, "tablet", lastSequence).data?.signals.orEmpty().also {
                         pollFailures = 0
                     }
+                } catch (error: CancellationException) {
+                    throw error
                 } catch (error: Throwable) {
                     if (!callRunning) break
                     pollFailures += 1
