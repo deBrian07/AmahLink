@@ -39,16 +39,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           expiresAt: new Date(Date.now() + 60 * 1000)
         }
       });
-    } else {
-      await prisma.callSignal.create({
-        data: {
-          callId: call.id,
-          sender: "tablet",
-          recipient: "dashboard",
-          signalType: "end",
-          payloadJson: { reason: body.endReason }
-        }
-      });
     }
     await prisma.device.update({ where: { id: call.deviceId }, data: { playbackState: "IDLE" } });
     await prisma.auditLog.create({

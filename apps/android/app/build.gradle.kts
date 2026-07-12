@@ -110,7 +110,7 @@ dependencies {
     ksp("com.google.dagger:hilt-compiler:2.52")
     implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
 
-    implementation("io.github.webrtc-sdk:android:144.7559.09")
+    implementation("io.livekit:livekit-android:2.26.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")

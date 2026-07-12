@@ -52,16 +52,10 @@ interface AmahLinkApi {
     suspend fun failCommand(@Header("Authorization") auth: String, @Path("id") id: String, @Body body: Map<String, String>): ApiEnvelope<Map<String, Any?>>
 
     @POST("/api/calls/{id}/answer")
-    suspend fun answerCall(@Header("Authorization") auth: String, @Path("id") id: String): ApiEnvelope<Map<String, Any?>>
+    suspend fun answerCall(@Header("Authorization") auth: String, @Path("id") id: String): ApiEnvelope<CallJoinResponse>
 
     @POST("/api/calls/{id}/end")
     suspend fun endCall(@Header("Authorization") auth: String, @Path("id") id: String, @Body body: Map<String, String>): ApiEnvelope<Map<String, Any?>>
-
-    @GET("/api/calls/{id}/signals")
-    suspend fun callSignals(@Header("Authorization") auth: String, @Path("id") id: String, @Query("recipient") recipient: String, @Query("since") since: Int): ApiEnvelope<CallSignalsResponse>
-
-    @POST("/api/calls/{id}/signals")
-    suspend fun postCallSignal(@Header("Authorization") auth: String, @Path("id") id: String, @Body body: CallSignalRequest): ApiEnvelope<Map<String, Any?>>
 
     @Streaming
     @GET

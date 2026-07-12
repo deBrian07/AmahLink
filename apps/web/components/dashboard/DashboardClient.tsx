@@ -3,7 +3,7 @@
 import type { DeviceMediaState, MediaAsset, MediaVersion, Playlist, Schedule } from "@prisma/client";
 import { CalendarDays, Home, Library, LogOut, Settings } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { CallPanel } from "./CallPanel";
 import { CommandPanel } from "./CommandPanel";
@@ -42,6 +42,7 @@ export function DashboardClient({
   const router = useRouter();
   const [view, setView] = useState<View>("home");
   const [calling, setCalling] = useState(false);
+  const closeCall = useCallback(() => setCalling(false), []);
   const device = devices[0] ?? null;
   const reload = () => window.location.reload();
 
@@ -102,7 +103,7 @@ export function DashboardClient({
             <StatusCard device={device} />
             <div className="grid content-start gap-5">
               <CommandPanel deviceId={device?.id ?? null} media={media} playlists={playlists} onStartCall={() => setCalling(true)} />
-              <CallPanel deviceId={device?.id ?? null} active={calling} onClose={() => setCalling(false)} />
+              <CallPanel deviceId={device?.id ?? null} active={calling} onClose={closeCall} />
               <UpcomingSchedules schedules={schedules} onOpen={() => setView("schedules")} />
             </div>
           </div>

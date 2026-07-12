@@ -10,7 +10,7 @@ Create one Railway project with:
 
 The AmahLink Web service contains both the dashboard pages and the backend `/api/*` routes. Do not create a second API service for the initial deployment.
 
-No Firebase and no LiveKit service are required.
+LiveKit Cloud is used only for active call audio/video transport. Railway continues to host the dashboard, API, authentication, call state, and token generation.
 
 ## GitHub Service Setup
 
@@ -32,7 +32,9 @@ Copy `.env.example` into Railway variables and set real values:
 - `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`: Railway Storage S3-compatible credentials
 - `STORAGE_FORCE_PATH_STYLE`: set to `false` for current Railway Buckets unless the bucket credentials tab says path-style is required
 - `PAIRING_SECRET`, `DEVICE_TOKEN_SECRET`, `ENCRYPTION_KEY`: optional advanced separation; leave blank for the simple one-family deployment
-- `WEBRTC_ICE_SERVERS_JSON`: optional STUN/TURN config
+- `LIVEKIT_URL`: LiveKit Cloud project WebSocket URL, beginning with `wss://`
+- `LIVEKIT_API_KEY`: LiveKit project API key; server-side only
+- `LIVEKIT_API_SECRET`: LiveKit project API secret; server-side only
 - upload limits and Android version variables as shown in `.env.example`
 
 ## Build and Start
@@ -76,3 +78,14 @@ pnpm seed:admin
 4. Enter the tablet pairing code in the dashboard.
 5. Upload or record media.
 6. Confirm tablet sync and download status.
+7. Start a call and verify both participants join the LiveKit room.
+
+## LiveKit Cloud Setup
+
+1. Create a project at LiveKit Cloud.
+2. Open the project settings and copy the project URL, API key, and API secret.
+3. Add them to the AmahLink Railway web service as `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET`.
+4. Redeploy the Railway web service.
+5. Build and reinstall the updated Android APK. Existing pairing and cached media are preserved by `adb install -r`.
+
+Never put the LiveKit API secret in the browser or Android configuration. Railway signs short-lived participant tokens for each authorized call.

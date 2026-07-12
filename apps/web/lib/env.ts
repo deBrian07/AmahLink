@@ -29,11 +29,3 @@ export function uploadLimitBytes(mediaType: "VIDEO" | "AUDIO" | "MUSIC" | "IMAGE
   const mb = Number(env(key, String(fallback)));
   return mb * 1024 * 1024;
 }
-
-export function webRtcIceServers(): Array<Record<string, unknown>> {
-  const raw = env("WEBRTC_ICE_SERVERS_JSON", "");
-  if (!raw.trim()) return [];
-  const parsed = JSON.parse(raw) as Array<Record<string, unknown>>;
-  if (!Array.isArray(parsed)) return [];
-  return parsed;
-}

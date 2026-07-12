@@ -8,9 +8,9 @@ The implementation uses:
 - `apps/android`: Kotlin / Jetpack Compose Android tablet app
 - `packages/*`: shared TypeScript contracts and validation
 - Railway PostgreSQL and Railway Storage Bucket
-- Railway-hosted WebRTC signaling for calls, with direct browser-to-tablet media
+- Railway-authorized calls with LiveKit Cloud audio/video transport
 
-LiveKit and Firebase are not required.
+Firebase and Google Play are not required. LiveKit Cloud is used only during active calls.
 
 ## Quick Start
 

@@ -78,6 +78,4 @@ data class MediaStatusRequest(
 data class CommandDto(val id: String, val type: String, val payloadJson: Map<String, Any?>, val status: String)
 data class CommandsResponse(val commands: List<CommandDto>)
 
-data class CallSignalRequest(val sender: String, val recipient: String, val signalType: String, val payload: Map<String, Any?>)
-data class CallSignalsResponse(val signals: List<CallSignalDto>)
-data class CallSignalDto(val id: String, val sequence: Int, val signalType: String, val payloadJson: Map<String, Any?>)
+data class CallJoinResponse(val url: String, val token: String, val provider: String)

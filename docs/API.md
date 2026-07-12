@@ -90,9 +90,9 @@ Dashboard mutations require the session cookie and `x-csrf-token` matching the r
 - `GET /api/calls/:id`
 - `POST /api/calls/:id/answer`
 - `POST /api/calls/:id/end`
-- `POST /api/calls/:id/token`: compatibility endpoint returning WebRTC config
-- `GET /api/calls/:id/signals`
-- `POST /api/calls/:id/signals`
+- `POST /api/calls/:id/token`: authenticated dashboard LiveKit join credentials
+
+The tablet receives its LiveKit join credentials from `POST /api/calls/:id/answer`. Legacy signal routes remain database-compatible but are not used by current clients.
 
 ## Android Releases
 

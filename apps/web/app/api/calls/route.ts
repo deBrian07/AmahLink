@@ -1,7 +1,7 @@
 import { audit } from "@/lib/audit";
 import { requireUser, requireUserForMutation } from "@/lib/auth";
-import { webRtcIceServers } from "@/lib/env";
 import { fail, handleRouteError, ok } from "@/lib/json";
+import { requireLiveKitConfig } from "@/lib/livekit";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
@@ -12,7 +12,7 @@ export async function GET() {
       take: 20,
       include: { device: true }
     });
-    return ok({ calls, rtcConfig: { iceServers: webRtcIceServers() } });
+    return ok({ calls });
   } catch (error) {
     return handleRouteError(error);
   }
@@ -21,6 +21,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const user = await requireUserForMutation();
+    requireLiveKitConfig();
     const body = (await request.json().catch(() => ({}))) as { deviceId?: string };
     const device =
       body.deviceId
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
       }
     });
     await audit({ action: "START_CALL", userId: user.id, deviceId: device.id, metadata: { callId: call.id, commandId: command.id } });
-    return ok({ call, command, rtcConfig: { iceServers: webRtcIceServers() } });
+    return ok({ call, command });
   } catch (error) {
     return handleRouteError(error);
   }

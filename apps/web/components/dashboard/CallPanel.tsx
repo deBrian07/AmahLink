@@ -1,105 +1,114 @@
 "use client";
 
+import { ConnectionState, Room, RoomEvent, Track } from "livekit-client";
 import { PhoneOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api";
-
-type Signal = { id: string; sequence: number; signalType: string; payloadJson: Record<string, unknown> };
 
 export function CallPanel({ deviceId, active, onClose }: { deviceId: string | null; active: boolean; onClose: () => void }) {
   const [callId, setCallId] = useState<string | null>(null);
   const [status, setStatus] = useState("Ready");
   const localVideo = useRef<HTMLVideoElement | null>(null);
   const remoteVideo = useRef<HTMLVideoElement | null>(null);
-  const peerRef = useRef<RTCPeerConnection | null>(null);
-  const pendingIce = useRef<RTCIceCandidateInit[]>([]);
-  const lastSeq = useRef(0);
+  const roomRef = useRef<Room | null>(null);
+  const closingRef = useRef(false);
 
   useEffect(() => {
     if (!active || !deviceId) return;
     let cancelled = false;
-    let pollTimer: number | undefined;
+    let statusTimer: number | undefined;
+    let currentCallId: string | null = null;
+    closingRef.current = false;
+    const room = new Room({ adaptiveStream: true, dynacast: true });
+    roomRef.current = room;
+
+    room.on(RoomEvent.TrackSubscribed, (track) => {
+      if (track.kind === Track.Kind.Video && remoteVideo.current) track.attach(remoteVideo.current);
+    });
+    room.on(RoomEvent.TrackUnsubscribed, (track) => track.detach());
+    room.on(RoomEvent.Reconnecting, () => setStatus("Reconnecting..."));
+    room.on(RoomEvent.Reconnected, () => setStatus("Connected"));
+    room.on(RoomEvent.Disconnected, () => {
+      if (!cancelled && !closingRef.current) {
+        closingRef.current = true;
+        setStatus("Call ended");
+        if (currentCallId) {
+          void apiFetch(`/api/calls/${currentCallId}/end`, {
+            method: "POST",
+            body: JSON.stringify({ endReason: "browser disconnected" })
+          }).finally(onClose);
+        } else {
+          onClose();
+        }
+      }
+    });
+
     async function start() {
       setStatus("Starting call...");
-      const data = await apiFetch<{ call: { id: string }; rtcConfig: RTCConfiguration }>("/api/calls", {
+      const created = await apiFetch<{ call: { id: string } }>("/api/calls", {
         method: "POST",
         body: JSON.stringify({ deviceId })
       });
       if (cancelled) return;
-      setCallId(data.call.id);
-      lastSeq.current = 0;
-      pendingIce.current = [];
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      if (localVideo.current) localVideo.current.srcObject = stream;
-      const peer = new RTCPeerConnection(data.rtcConfig);
-      peerRef.current = peer;
-      stream.getTracks().forEach((track) => peer.addTrack(track, stream));
-      peer.ontrack = (event) => {
-        if (remoteVideo.current) remoteVideo.current.srcObject = event.streams[0];
-      };
-      peer.onicecandidate = (event) => {
-        if (event.candidate) {
-          void sendSignal(data.call.id, "ice", event.candidate.toJSON());
-        }
-      };
-      const offer = await peer.createOffer();
-      await peer.setLocalDescription(offer);
-      await sendSignal(data.call.id, "offer", offer);
+      currentCallId = created.call.id;
+      setCallId(created.call.id);
+
+      const join = await apiFetch<{ url: string; token: string }>(`/api/calls/${created.call.id}/token`, {
+        method: "POST",
+        body: "{}"
+      });
+      if (cancelled) return;
+      await room.connect(join.url, join.token);
+      await room.localParticipant.enableCameraAndMicrophone();
+      const camera = room.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack;
+      if (camera && localVideo.current) camera.attach(localVideo.current);
       setStatus("Ringing tablet...");
-      const pollContinuously = async () => {
+
+      const pollStatus = async () => {
         if (cancelled) return;
         try {
-          await poll(data.call.id);
-        } catch (error) {
-          if (!cancelled) setStatus(error instanceof Error ? `Reconnecting: ${error.message}` : "Reconnecting...");
+          const data = await apiFetch<{ call: { status: string } }>(`/api/calls/${created.call.id}`);
+          if (data.call.status === "ACTIVE" && room.state === ConnectionState.Connected) setStatus("Connected");
+          if (data.call.status === "ENDED" || data.call.status === "FAILED" || data.call.status === "MISSED") {
+            closingRef.current = true;
+            room.disconnect();
+            onClose();
+            return;
+          }
         } finally {
-          if (!cancelled) pollTimer = window.setTimeout(pollContinuously, 1000);
+          if (!cancelled) statusTimer = window.setTimeout(pollStatus, 2_000);
         }
       };
-      void pollContinuously();
+      void pollStatus();
     }
-    start().catch((error) => setStatus(error instanceof Error ? error.message : "Call failed"));
+
+    start().catch((error) => {
+      setStatus(error instanceof Error ? error.message : "Call failed");
+      if (currentCallId) {
+        void apiFetch(`/api/calls/${currentCallId}/end`, {
+          method: "POST",
+          body: JSON.stringify({ endReason: "browser failed to join LiveKit" })
+        });
+      }
+      closingRef.current = true;
+      room.disconnect();
+    });
     return () => {
       cancelled = true;
-      if (pollTimer) window.clearTimeout(pollTimer);
-      peerRef.current?.getSenders().forEach((sender) => sender.track?.stop());
-      peerRef.current?.close();
+      closingRef.current = true;
+      if (statusTimer) window.clearTimeout(statusTimer);
+      room.localParticipant.trackPublications.forEach((publication) => publication.track?.detach());
+      room.disconnect();
+      roomRef.current = null;
     };
-  }, [active, deviceId]);
-
-  async function sendSignal(id: string, signalType: string, payload: unknown) {
-    await apiFetch(`/api/calls/${id}/signals`, {
-      method: "POST",
-      body: JSON.stringify({ sender: "dashboard", recipient: "tablet", signalType, payload })
-    });
-  }
-
-  async function poll(id: string) {
-    const data = await apiFetch<{ signals: Signal[] }>(`/api/calls/${id}/signals?recipient=dashboard&since=${lastSeq.current}`);
-    for (const signal of data.signals) {
-      lastSeq.current = Math.max(lastSeq.current, signal.sequence);
-      if (signal.signalType === "answer") {
-        await peerRef.current?.setRemoteDescription(signal.payloadJson as unknown as RTCSessionDescriptionInit);
-        for (const candidate of pendingIce.current) await peerRef.current?.addIceCandidate(candidate);
-        pendingIce.current = [];
-        setStatus("Connected");
-      }
-      if (signal.signalType === "ice") {
-        const candidate = signal.payloadJson as unknown as RTCIceCandidateInit;
-        if (peerRef.current?.remoteDescription) await peerRef.current.addIceCandidate(candidate);
-        else pendingIce.current.push(candidate);
-      }
-      if (signal.signalType === "end") {
-        setStatus("Call ended");
-        onClose();
-      }
-    }
-  }
+  }, [active, deviceId, onClose]);
 
   async function endCall() {
+    closingRef.current = true;
     if (callId) {
       await apiFetch(`/api/calls/${callId}/end`, { method: "POST", body: JSON.stringify({ endReason: "dashboard ended" }) });
     }
+    roomRef.current?.disconnect();
     onClose();
   }
 

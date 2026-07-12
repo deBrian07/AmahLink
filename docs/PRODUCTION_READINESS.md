@@ -15,10 +15,11 @@
 - [x] SHA-256 verification
 - [x] Remote commands
 - [x] Schedules and playlists
-- [x] Railway WebRTC signaling
+- [x] Railway-authorized LiveKit token generation
+- [x] LiveKit browser and Android room clients
 - [x] Debug and signed release APK build
 - [ ] Verify calls on the actual hospital network
-- [ ] Configure TURN if direct WebRTC fails
+- [ ] Configure LiveKit Cloud credentials on Railway
 - [ ] Back up release keystore
 - [ ] Set production Railway secrets
 - [ ] Pair the physical Redmi tablet

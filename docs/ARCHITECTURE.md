@@ -8,6 +8,7 @@ Family browser
   -> PostgreSQL metadata
   -> Railway Storage Bucket media
   -> Android tablet polling/sync
+  -> LiveKit Cloud during active calls only
 ```
 
 ## Web
@@ -28,6 +29,6 @@ The Android app stores pairing credentials in DataStore, media metadata/schedule
 
 ## Calls
 
-Per the current product preference, calls do not use LiveKit. Railway stores call sessions and WebRTC signaling messages. Browser and tablet exchange SDP/ICE through REST polling and send media directly over WebRTC.
+Railway authorizes the family user and tablet, creates the call session, dispatches START_CALL and END_CALL commands, and signs short-lived participant tokens. The browser and tablet then join the same LiveKit Cloud room for encrypted audio/video transport.
 
-This is the simplest architecture, but NAT traversal is not guaranteed on every hospital/mobile network. If direct calls fail, configure `WEBRTC_ICE_SERVERS_JSON` with STUN/TURN servers. The rest of the system remains Railway-hosted.
+LiveKit manages WebRTC negotiation, TURN fallback, network changes, and reconnection. Camera and microphone remain enabled only while the call room is active. No call recording is enabled.
