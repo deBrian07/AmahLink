@@ -104,7 +104,7 @@ export function DashboardClient({
 
         {view === "setup" ? (
           <div className="mx-auto max-w-2xl">
-            <PairingPanel />
+            <PairingPanel device={device ? { id: device.id, name: device.name } : null} />
             <p className="mt-5 text-center text-sm text-[#66736b]">Signed in as {userEmail}</p>
           </div>
         ) : null}

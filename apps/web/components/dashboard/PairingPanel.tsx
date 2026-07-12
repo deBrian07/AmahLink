@@ -1,10 +1,10 @@
 "use client";
 
-import { KeyRound } from "lucide-react";
+import { KeyRound, Unplug } from "lucide-react";
 import { useState } from "react";
 import { apiFetch } from "./api";
 
-export function PairingPanel() {
+export function PairingPanel({ device }: { device: { id: string; name: string } | null }) {
   const [tabletCode, setTabletCode] = useState("");
   const [code, setCode] = useState("");
   const [expiresAt, setExpiresAt] = useState("");
@@ -38,6 +38,33 @@ export function PairingPanel() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to create code");
     }
+  }
+
+  async function unpair() {
+    if (!device) return;
+    if (!window.confirm(`Unpair ${device.name}? Use this only when replacing the tablet.`)) return;
+    setMessage("Unpairing tablet...");
+    try {
+      await apiFetch(`/api/devices/${device.id}/unpair`, { method: "POST", body: "{}" });
+      setMessage("Tablet unpaired. You can now connect the replacement.");
+      window.setTimeout(() => window.location.reload(), 700);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to unpair tablet");
+    }
+  }
+
+  if (device) {
+    return (
+      <section className="rounded-lg border border-[#dbe4dc] bg-white p-5 shadow-sm">
+        <h2 className="text-xl font-semibold">Connected tablet</h2>
+        <p className="mt-2 font-medium">{device.name}</p>
+        <p className="mt-1 text-sm text-[#66736b]">Unpair only when replacing this tablet. Existing schedules will move to the next bedside tablet you connect.</p>
+        <button type="button" onClick={unpair} className="mt-5 flex min-h-12 items-center justify-center gap-2 rounded-md border border-red-200 px-4 font-semibold text-[#b42318]">
+          <Unplug size={18} /> Unpair tablet
+        </button>
+        {message ? <p role="status" className="mt-3 rounded-md bg-[#f3f7f3] px-3 py-2 text-sm">{message}</p> : null}
+      </section>
+    );
   }
 
   return (

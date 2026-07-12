@@ -42,4 +42,7 @@ interface AmahLinkDao {
 
     @Query("SELECT * FROM diagnostics ORDER BY timestamp DESC LIMIT 200")
     suspend fun diagnostics(): List<DiagnosticLogEntity>
+
+    @Query("DELETE FROM diagnostics WHERE id NOT IN (SELECT id FROM diagnostics ORDER BY timestamp DESC LIMIT 1000)")
+    suspend fun pruneDiagnostics()
 }

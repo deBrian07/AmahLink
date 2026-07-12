@@ -29,6 +29,7 @@ Dashboard mutations require the session cookie and `x-csrf-token` matching the r
 - `POST /api/pairing/create`: dashboard-created fallback code
 - `POST /api/tablet/pair`: fallback tablet manual code entry
 - `POST /api/devices/:id/unpair`
+- `POST /api/tablet/unpair`: hidden tablet settings unpair using the device credential
 
 ## Devices and Heartbeat
 

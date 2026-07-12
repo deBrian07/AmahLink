@@ -19,22 +19,38 @@ export async function POST(request: Request) {
     if (!pairing || pairing.usedAt || pairing.expiresAt < new Date() || !pairing.pendingDeviceTokenHash) {
       return fail("Pairing code is invalid or expired", 401);
     }
-    const device = await prisma.device.create({
-      data: {
-        name: body.deviceName ?? pairing.deviceName ?? "Grandma's Bedside Tablet",
-        location: body.location ?? pairing.location ?? "Hospital bedside",
-        deviceType: pairing.deviceType ?? "BEDSIDE_TABLET",
-        appVersion: pairing.appVersion,
-        tokenHash: pairing.pendingDeviceTokenHash,
-        pairedAt: new Date(),
-        lastSeenAt: new Date()
+    const now = new Date();
+    const { device, replacedDeviceId } = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.pairingCode.updateMany({
+        where: { id: pairing.id, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now }
+      });
+      if (claimed.count !== 1) throw fail("Pairing code is invalid or expired", 401);
+
+      const deviceType = pairing.deviceType ?? "BEDSIDE_TABLET";
+      const replaced = await tx.device.findFirst({
+        where: { pairedAt: null, deviceType, schedules: { some: {} } },
+        orderBy: { updatedAt: "desc" }
+      });
+      const created = await tx.device.create({
+        data: {
+          name: body.deviceName ?? pairing.deviceName ?? "Grandma's Bedside Tablet",
+          location: body.location ?? pairing.location ?? "Hospital bedside",
+          deviceType,
+          appVersion: pairing.appVersion,
+          tokenHash: pairing.pendingDeviceTokenHash,
+          pairedAt: now,
+          lastSeenAt: now,
+          manifestRevision: replaced ? replaced.manifestRevision + 1 : 1
+        }
+      });
+      if (replaced) {
+        await tx.schedule.updateMany({ where: { deviceId: replaced.id }, data: { deviceId: created.id } });
       }
+      await tx.pairingCode.update({ where: { id: pairing.id }, data: { claimedDeviceId: created.id } });
+      return { device: created, replacedDeviceId: replaced?.id ?? null };
     });
-    await prisma.pairingCode.update({
-      where: { id: pairing.id },
-      data: { usedAt: new Date(), claimedDeviceId: device.id }
-    });
-    await audit({ action: "PAIR_TABLET", userId: user.id, deviceId: device.id });
+    await audit({ action: "PAIR_TABLET", userId: user.id, deviceId: device.id, metadata: { replacedDeviceId } });
     return ok({ device });
   } catch (error) {
     return handleRouteError(error);

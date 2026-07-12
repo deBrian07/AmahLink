@@ -12,6 +12,10 @@ class BootReceiver : BroadcastReceiver() {
             HeartbeatWorker.schedule(context)
             SyncWorker.enqueue(context)
             ScheduleAlarmManager.restore(context)
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            if (launchIntent != null) runCatching { context.startActivity(launchIntent) }
         }
     }
 }

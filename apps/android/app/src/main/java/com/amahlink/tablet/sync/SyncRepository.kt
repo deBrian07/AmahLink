@@ -11,8 +11,13 @@ import com.amahlink.tablet.data.remote.MediaStatusRequest
 import com.amahlink.tablet.domain.Checksum
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,7 +28,7 @@ class SyncRepository @Inject constructor(
     private val dao: AmahLinkDao,
     private val diagnostics: Diagnostics
 ) {
-    suspend fun syncNow() = withContext(Dispatchers.IO) {
+    suspend fun syncNow() = syncMutex.withLock { withContext(Dispatchers.IO) {
         val settings = preferences.current()
         val token = settings.deviceToken ?: return@withContext
         val api = ApiFactory.create(settings.serverUrl)
@@ -61,7 +66,7 @@ class SyncRepository @Inject constructor(
             api.syncReport(auth, mapOf("revision" to data.revision, "completedAt" to java.time.Instant.now().toString()))
             diagnostics.log("sync_complete", "revision=${data.revision}")
         }
-    }
+    } }
 
     private suspend fun downloadOne(api: com.amahlink.tablet.data.remote.AmahLinkApi, auth: String, item: DownloadItem) {
         val mediaDir = File(context.filesDir, "media").apply { mkdirs() }
@@ -79,8 +84,12 @@ class SyncRepository @Inject constructor(
             if (temp.length() != item.sizeBytes) error("Size mismatch")
             val checksum = Checksum.sha256(temp)
             if (!checksum.equals(item.sha256, ignoreCase = true)) error("Checksum mismatch")
-            if (finalFile.exists()) finalFile.delete()
-            temp.renameTo(finalFile)
+            try {
+                Files.move(temp.toPath(), finalFile.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temp.toPath(), finalFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+            require(finalFile.isFile && finalFile.length() == item.sizeBytes) { "Unable to activate downloaded file" }
             dao.updateMediaState(item.mediaVersionId, "READY", finalFile.absolutePath, System.currentTimeMillis(), System.currentTimeMillis(), null)
             api.mediaStatus(auth, MediaStatusRequest(item.mediaVersionId, "READY", 1.0, true, null))
             diagnostics.log("download_ready", item.title)
@@ -107,4 +116,8 @@ class SyncRepository @Inject constructor(
         lastVerifiedAt = null,
         failureReason = failure
     )
+
+    companion object {
+        private val syncMutex = Mutex()
+    }
 }

@@ -1,4 +1,5 @@
 import { requireDevice } from "@/lib/device-auth";
+import { webRtcIceServers } from "@/lib/env";
 import { fail, handleRouteError, ok } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
 
@@ -13,7 +14,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
       data: { status: "ACTIVE", answeredAt: call.answeredAt ?? new Date() }
     });
     await prisma.device.update({ where: { id: device.id }, data: { playbackState: "CALLING" } });
-    return ok({ call: updated });
+    return ok({ call: updated, rtcConfig: { iceServers: webRtcIceServers() } });
   } catch (error) {
     return handleRouteError(error);
   }

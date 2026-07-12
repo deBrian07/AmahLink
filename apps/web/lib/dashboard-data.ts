@@ -5,6 +5,7 @@ import { prisma } from "./prisma";
 export async function loadDashboardData() {
   const [devices, media, schedules, playlists, calls] = await Promise.all([
     prisma.device.findMany({
+      where: { pairedAt: { not: null } },
       orderBy: { createdAt: "asc" },
       include: {
         currentMedia: { select: { id: true, title: true, type: true } },

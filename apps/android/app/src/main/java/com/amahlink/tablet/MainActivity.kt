@@ -2,12 +2,19 @@ package com.amahlink.tablet
 
 import android.Manifest
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +58,7 @@ import androidx.room.Room
 import com.amahlink.tablet.data.AppSettings
 import com.amahlink.tablet.data.Preferences
 import com.amahlink.tablet.data.local.AmahLinkDatabase
+import com.amahlink.tablet.data.remote.ApiFactory
 import com.amahlink.tablet.playback.PlaybackController
 import com.amahlink.tablet.playback.ScheduleAlarmManager
 import com.amahlink.tablet.playback.WebRtcCallController
@@ -65,11 +73,13 @@ import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import retrofit2.HttpException
 import javax.inject.Inject
 
 data class TabletUiState(
@@ -78,6 +88,7 @@ data class TabletUiState(
     val connected: Boolean = false,
     val message: String = "",
     val incomingCallId: String? = null,
+    val activeCallId: String? = null,
     val inCall: Boolean = false,
     val adminOpen: Boolean = false
 )
@@ -86,10 +97,13 @@ data class TabletUiState(
 class MainActivity : ComponentActivity() {
     private val viewModel: TabletViewModel by viewModels()
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
+    private var wifiLock: WifiManager.WifiLock? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        keepWifiActive()
+        hideSystemUi()
         permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
         SyncWorker.schedule(this)
         HeartbeatWorker.schedule(this)
@@ -99,6 +113,36 @@ class MainActivity : ComponentActivity() {
                 TabletApp(viewModel)
             }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun keepWifiActive() {
+        val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        wifiLock = runCatching {
+            wifiManager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "AmahLink:BedsideWifi").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        }.getOrNull()
+    }
+
+    private fun hideSystemUi() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemUi()
+    }
+
+    override fun onDestroy() {
+        wifiLock?.takeIf { it.isHeld }?.release()
+        wifiLock = null
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -129,11 +173,39 @@ class TabletViewModel @Inject constructor(
 ) : ViewModel() {
     private val _ui = MutableStateFlow(TabletUiState())
     val ui: StateFlow<TabletUiState> = _ui.asStateFlow()
+    private val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    private var reconnectJob: Job? = null
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            if (hasInternetNetwork()) handleNetworkAvailable()
+        }
+
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)) {
+                _ui.update { it.copy(connected = false) }
+                viewModelScope.launch {
+                    diagnostics.logRateLimited("wifi_captive_portal", "Hospital Wi-Fi requires portal authentication")
+                }
+                return
+            }
+            if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            ) handleNetworkAvailable()
+        }
+
+        override fun onLost(network: Network) {
+            viewModelScope.launch {
+                delay(500)
+                _ui.update { it.copy(connected = preferences.current().paired && hasInternetNetwork()) }
+            }
+        }
+    }
 
     init {
+        connectivityManager.registerDefaultNetworkCallback(networkCallback)
         viewModelScope.launch {
             preferences.settings.collect { settings ->
-                _ui.update { it.copy(settings = settings, connected = settings.paired) }
+                _ui.update { it.copy(settings = settings, connected = settings.paired && hasInternetNetwork()) }
                 if (!settings.paired) startPairing()
             }
         }
@@ -141,7 +213,7 @@ class TabletViewModel @Inject constructor(
             while (true) {
                 val paired = preferences.current().paired
                 if (paired) {
-                    runCatching { syncRepository.syncNow() }
+                    runDeviceRequest { syncRepository.syncNow() }
                     ScheduleAlarmManager.scheduleAll(context, database)
                 } else {
                     runCatching { pairingRepository.pollPairing() }
@@ -151,39 +223,81 @@ class TabletViewModel @Inject constructor(
         }
         viewModelScope.launch {
             while (true) {
-                runCatching { commandRepository.poll { callId -> _ui.update { it.copy(incomingCallId = callId) } } }
+                runDeviceRequest {
+                    commandRepository.poll(
+                        onIncomingCall = { callId -> _ui.update { it.copy(incomingCallId = callId) } },
+                        onEndCall = { endCallLocally() }
+                    )
+                }
                 delay(2_000)
             }
         }
         viewModelScope.launch {
             while (true) {
-                runCatching { heartbeatRepository.send(playbackState = if (_ui.value.inCall) "CALLING" else "IDLE") }
+                runDeviceRequest { heartbeatRepository.send(playbackState = if (_ui.value.inCall) "CALLING" else "IDLE") }
                 delay(60_000)
             }
         }
     }
 
+    private fun hasInternetNetwork(): Boolean {
+        val network = connectivityManager.activeNetwork ?: return false
+        return connectivityManager.getNetworkCapabilities(network)
+            ?.let {
+                it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            } == true
+    }
+
+    private fun handleNetworkAvailable() {
+        _ui.update { it.copy(connected = it.settings?.paired == true) }
+        reconnectJob?.cancel()
+        reconnectJob = viewModelScope.launch {
+            delay(1_000)
+            runDeviceRequest { syncRepository.syncNow() }
+            runDeviceRequest { heartbeatRepository.send(playbackState = if (_ui.value.inCall) "CALLING" else "IDLE") }
+        }
+    }
+
     private suspend fun startPairing() {
         runCatching { pairingRepository.ensurePairingSession() }
-            .onSuccess { code -> _ui.update { it.copy(pairingCode = code, message = "等待爸爸配對") } }
+            .onSuccess { code -> _ui.update { it.copy(pairingCode = code, message = "等待阿家配對") } }
             .onFailure { error -> _ui.update { it.copy(message = error.message ?: "Pairing unavailable") } }
+    }
+
+    private suspend fun runDeviceRequest(block: suspend () -> Unit) {
+        runCatching { block() }.onFailure { error ->
+            if (error is HttpException && error.code() == 401) {
+                diagnostics.log("device_unpaired", "Credential revoked by dashboard")
+                preferences.unpair()
+                _ui.update { it.copy(incomingCallId = null, inCall = false, message = "") }
+            } else {
+                diagnostics.logRateLimited("device_request_failed", error.message ?: error::class.java.simpleName)
+            }
+        }
     }
 
     fun answerCall(callId: String) {
         viewModelScope.launch {
-            _ui.update { it.copy(inCall = true, incomingCallId = null) }
+            _ui.update { it.copy(inCall = true, incomingCallId = null, activeCallId = callId) }
             diagnostics.log("call_answering", callId)
             runCatching { webRtcCallController.answer(callId) }
-            _ui.update { it.copy(inCall = false) }
+                .onFailure { diagnostics.log("call_failed", it.message ?: "Unknown call error") }
+            _ui.update { it.copy(inCall = false, activeCallId = null) }
         }
     }
 
     fun endCall() {
-        val callId = _ui.value.incomingCallId
+        val callId = _ui.value.incomingCallId ?: _ui.value.activeCallId
         viewModelScope.launch {
             if (callId != null) runCatching { webRtcCallController.end(callId) }
-            _ui.update { it.copy(inCall = false, incomingCallId = null) }
+            endCallLocally()
         }
+    }
+
+    private fun endCallLocally() {
+        webRtcCallController.disconnect()
+        _ui.update { it.copy(inCall = false, incomingCallId = null, activeCallId = null) }
     }
 
     fun playMedia(mediaAssetId: String) {
@@ -207,11 +321,29 @@ class TabletViewModel @Inject constructor(
     }
 
     fun unpair() {
-        viewModelScope.launch { preferences.unpair() }
+        viewModelScope.launch {
+            val settings = preferences.current()
+            val token = settings.deviceToken
+            if (token != null) {
+                val result = runCatching { ApiFactory.create(settings.serverUrl).unpair("Bearer $token") }
+                if (result.isFailure) {
+                    diagnostics.log("unpair_failed", result.exceptionOrNull()?.message ?: "Unknown error")
+                    return@launch
+                }
+            }
+            preferences.unpair()
+            diagnostics.log("device_unpaired", "Unpaired from tablet settings")
+        }
     }
 
     fun toggleAdmin(open: Boolean) {
         _ui.update { it.copy(adminOpen = open) }
+    }
+
+    override fun onCleared() {
+        runCatching { connectivityManager.unregisterNetworkCallback(networkCallback) }
+        webRtcCallController.disconnect()
+        super.onCleared()
     }
 }
 
@@ -247,7 +379,7 @@ fun PairingScreen(ui: TabletUiState) {
             Spacer(Modifier.height(32.dp))
             Text(ui.pairingCode ?: "------", fontSize = 72.sp, fontWeight = FontWeight.Bold, letterSpacing = 10.sp)
             Spacer(Modifier.height(20.dp))
-            Text("請爸爸在網頁輸入這個號碼", fontSize = 28.sp, textAlign = TextAlign.Center)
+            Text("請阿家在網頁輸入這個號碼", fontSize = 28.sp, textAlign = TextAlign.Center)
             if (ui.message.isNotBlank()) Text(ui.message, modifier = Modifier.padding(top = 20.dp), color = Color(0xFF66736B))
         }
     }
@@ -357,7 +489,7 @@ fun IncomingCallScreen(callId: String, viewModel: TabletViewModel) {
     }
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFF8FAF7)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.padding(32.dp)) {
-            Text("爸爸正在打電話", fontSize = 46.sp, fontWeight = FontWeight.Bold)
+            Text("阿家正在打電話", fontSize = 46.sp, fontWeight = FontWeight.Bold)
             Text(countdown.toString(), fontSize = 92.sp, fontWeight = FontWeight.Bold, color = Color(0xFF256A5B))
             Button(onClick = { viewModel.endCall() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318)), modifier = Modifier.size(width = 220.dp, height = 76.dp)) {
                 Text("結束", fontSize = 32.sp)

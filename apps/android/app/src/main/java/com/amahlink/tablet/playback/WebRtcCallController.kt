@@ -6,7 +6,10 @@ import com.amahlink.tablet.data.remote.ApiFactory
 import com.amahlink.tablet.data.remote.CallSignalRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
 import org.webrtc.Camera2Enumerator
@@ -22,6 +25,7 @@ import org.webrtc.SessionDescription
 import org.webrtc.SurfaceTextureHelper
 import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoSource
+import org.webrtc.VideoCapturer
 import org.webrtc.VideoTrack
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -36,6 +40,14 @@ class WebRtcCallController @Inject constructor(
     private val eglBase = EglBase.create()
     private var factory: PeerConnectionFactory? = null
     private var peer: PeerConnection? = null
+    private var videoCapturer: VideoCapturer? = null
+    private var videoSource: VideoSource? = null
+    private var audioSource: AudioSource? = null
+    private var localVideoTrack: VideoTrack? = null
+    private var localAudioTrack: AudioTrack? = null
+    private var surfaceTextureHelper: SurfaceTextureHelper? = null
+    @Volatile private var callRunning = false
+    private val signalingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var lastSequence = 0
     val remoteRenderer = SurfaceViewRenderer(context)
     val localRenderer = SurfaceViewRenderer(context)
@@ -51,54 +63,96 @@ class WebRtcCallController @Inject constructor(
         val token = settings.deviceToken ?: return
         val api = ApiFactory.create(settings.serverUrl)
         val auth = "Bearer $token"
-        api.answerCall(auth, callId)
-        val pc = createPeerConnection(callId)
-        while (true) {
-            val signals = api.callSignals(auth, callId, "tablet", lastSequence).data?.signals.orEmpty()
-            for (signal in signals) {
-                lastSequence = maxOf(lastSequence, signal.sequence)
-                when (signal.signalType) {
-                    "offer" -> {
-                        val sdp = signal.payloadJson["sdp"] as? String ?: continue
-                        pc.setRemoteDescription(SimpleSdpObserver(), SessionDescription(SessionDescription.Type.OFFER, sdp))
-                        val answer = suspendCreateAnswer(pc)
-                        pc.setLocalDescription(SimpleSdpObserver(), answer)
-                        api.postCallSignal(auth, callId, CallSignalRequest("tablet", "dashboard", "answer", mapOf("type" to "answer", "sdp" to answer.description)))
+        val answerResponse = api.answerCall(auth, callId)
+        val iceServers = parseIceServers(answerResponse.data)
+        disconnect()
+        try {
+            val pc = createPeerConnection(callId, iceServers)
+            callRunning = true
+            var remoteDescriptionReady = false
+            val pendingIce = mutableListOf<IceCandidate>()
+            while (callRunning) {
+                val signals = api.callSignals(auth, callId, "tablet", lastSequence).data?.signals.orEmpty()
+                for (signal in signals) {
+                    lastSequence = maxOf(lastSequence, signal.sequence)
+                    when (signal.signalType) {
+                        "offer" -> {
+                            val sdp = signal.payloadJson["sdp"] as? String ?: continue
+                            suspendSetRemoteDescription(pc, SessionDescription(SessionDescription.Type.OFFER, sdp))
+                            remoteDescriptionReady = true
+                            pendingIce.forEach(pc::addIceCandidate)
+                            pendingIce.clear()
+                            val answer = suspendCreateAnswer(pc)
+                            suspendSetLocalDescription(pc, answer)
+                            api.postCallSignal(auth, callId, CallSignalRequest("tablet", "dashboard", "answer", mapOf("type" to "answer", "sdp" to answer.description)))
+                        }
+                        "ice" -> {
+                            val mid = signal.payloadJson["sdpMid"] as? String
+                            val index = (signal.payloadJson["sdpMLineIndex"] as? Double)?.toInt() ?: 0
+                            val candidate = signal.payloadJson["candidate"] as? String
+                            if (mid != null && candidate != null) {
+                                val ice = IceCandidate(mid, index, candidate)
+                                if (remoteDescriptionReady) pc.addIceCandidate(ice) else pendingIce.add(ice)
+                            }
+                        }
+                        "end" -> return
                     }
-                    "ice" -> {
-                        val mid = signal.payloadJson["sdpMid"] as? String
-                        val index = (signal.payloadJson["sdpMLineIndex"] as? Double)?.toInt() ?: 0
-                        val candidate = signal.payloadJson["candidate"] as? String
-                        if (mid != null && candidate != null) pc.addIceCandidate(IceCandidate(mid, index, candidate))
-                    }
-                    "end" -> return end(callId)
                 }
+                delay(1000)
             }
-            delay(1000)
+        } finally {
+            disconnect()
         }
     }
 
     suspend fun end(callId: String) {
         val settings = preferences.current()
-        val token = settings.deviceToken ?: return
-        ApiFactory.create(settings.serverUrl).endCall("Bearer $token", callId, mapOf("endReason" to "tablet ended"))
-        peer?.close()
+        val token = settings.deviceToken
+        try {
+            if (token != null) {
+                ApiFactory.create(settings.serverUrl).endCall("Bearer $token", callId, mapOf("endReason" to "tablet ended"))
+            }
+        } finally {
+            disconnect()
+        }
+    }
+
+    fun disconnect() {
+        callRunning = false
+        runCatching { videoCapturer?.stopCapture() }
+        runCatching { videoCapturer?.dispose() }
+        runCatching { surfaceTextureHelper?.dispose() }
+        runCatching { localVideoTrack?.dispose() }
+        runCatching { localAudioTrack?.dispose() }
+        runCatching { videoSource?.dispose() }
+        runCatching { audioSource?.dispose() }
+        runCatching { peer?.close() }
+        runCatching { peer?.dispose() }
+        remoteRenderer.clearImage()
+        localRenderer.clearImage()
+        videoCapturer = null
+        videoSource = null
+        audioSource = null
+        localVideoTrack = null
+        localAudioTrack = null
+        surfaceTextureHelper = null
         peer = null
     }
 
-    private fun createPeerConnection(callId: String): PeerConnection {
+    private fun createPeerConnection(callId: String, iceServers: List<PeerConnection.IceServer>): PeerConnection {
         val factory = factory ?: PeerConnectionFactory.builder().createPeerConnectionFactory().also { factory = it }
-        val iceServers = emptyList<PeerConnection.IceServer>()
         val pc = factory.createPeerConnection(PeerConnection.RTCConfiguration(iceServers), object : PeerConnection.Observer {
             override fun onIceCandidate(candidate: IceCandidate) {
-                kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                signalingScope.launch {
                     val settings = preferences.current()
                     val token = settings.deviceToken ?: return@launch
-                    ApiFactory.create(settings.serverUrl).postCallSignal(
-                        "Bearer $token",
-                        callId,
-                        CallSignalRequest("tablet", "dashboard", "ice", mapOf("sdpMid" to candidate.sdpMid, "sdpMLineIndex" to candidate.sdpMLineIndex, "candidate" to candidate.sdp))
-                    )
+                    runCatching {
+                        ApiFactory.create(settings.serverUrl).postCallSignal(
+                            "Bearer $token",
+                            callId,
+                            CallSignalRequest("tablet", "dashboard", "ice", mapOf("sdpMid" to candidate.sdpMid, "sdpMLineIndex" to candidate.sdpMLineIndex, "candidate" to candidate.sdp))
+                        )
+                    }
                 }
             }
             override fun onAddTrack(receiver: RtpReceiver, streams: Array<out org.webrtc.MediaStream>) {
@@ -119,16 +173,17 @@ class WebRtcCallController @Inject constructor(
         val enumerator = Camera2Enumerator(context)
         val cameraName = enumerator.deviceNames.firstOrNull { enumerator.isFrontFacing(it) } ?: enumerator.deviceNames.firstOrNull()
         if (cameraName != null) {
-            val capturer = enumerator.createCapturer(cameraName, null)
-            val videoSource: VideoSource = factory.createVideoSource(false)
-            capturer.initialize(SurfaceTextureHelper.create("CameraThread", eglBase.eglBaseContext), context, videoSource.capturerObserver)
+            val capturer = enumerator.createCapturer(cameraName, null).also { videoCapturer = it }
+            val videoSource: VideoSource = factory.createVideoSource(false).also { this.videoSource = it }
+            val textureHelper = SurfaceTextureHelper.create("CameraThread", eglBase.eglBaseContext).also { surfaceTextureHelper = it }
+            capturer.initialize(textureHelper, context, videoSource.capturerObserver)
             capturer.startCapture(640, 480, 24)
-            val videoTrack: VideoTrack = factory.createVideoTrack("tablet-video", videoSource)
+            val videoTrack: VideoTrack = factory.createVideoTrack("tablet-video", videoSource).also { localVideoTrack = it }
             videoTrack.addSink(localRenderer)
             pc.addTrack(videoTrack, listOf("amahlink"))
         }
-        val audioSource: AudioSource = factory.createAudioSource(MediaConstraints())
-        val audioTrack: AudioTrack = factory.createAudioTrack("tablet-audio", audioSource)
+        val audioSource: AudioSource = factory.createAudioSource(MediaConstraints()).also { this.audioSource = it }
+        val audioTrack: AudioTrack = factory.createAudioTrack("tablet-audio", audioSource).also { localAudioTrack = it }
         pc.addTrack(audioTrack, listOf("amahlink"))
         return pc
     }
@@ -142,9 +197,43 @@ class WebRtcCallController @Inject constructor(
                 override fun onSetFailure(error: String) {}
             }, MediaConstraints())
         }
+
+    private suspend fun suspendSetRemoteDescription(pc: PeerConnection, description: SessionDescription) =
+        kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            pc.setRemoteDescription(object : SimpleSdpObserver() {
+                override fun onSetSuccess() { if (cont.isActive) cont.resume(Unit) }
+                override fun onSetFailure(error: String) { if (cont.isActive) cont.cancel(RuntimeException(error)) }
+            }, description)
+        }
+
+    private suspend fun suspendSetLocalDescription(pc: PeerConnection, description: SessionDescription) =
+        kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            pc.setLocalDescription(object : SimpleSdpObserver() {
+                override fun onSetSuccess() { if (cont.isActive) cont.resume(Unit) }
+                override fun onSetFailure(error: String) { if (cont.isActive) cont.cancel(RuntimeException(error)) }
+            }, description)
+        }
+
+    private fun parseIceServers(data: Map<String, Any?>?): List<PeerConnection.IceServer> {
+        val rtcConfig = data?.get("rtcConfig") as? Map<*, *> ?: return emptyList()
+        val rawServers = rtcConfig["iceServers"] as? List<*> ?: return emptyList()
+        return rawServers.mapNotNull { raw ->
+            val server = raw as? Map<*, *> ?: return@mapNotNull null
+            val urls = when (val value = server["urls"]) {
+                is String -> listOf(value)
+                is List<*> -> value.filterIsInstance<String>()
+                else -> emptyList()
+            }
+            if (urls.isEmpty()) return@mapNotNull null
+            PeerConnection.IceServer.builder(urls)
+                .setUsername(server["username"] as? String ?: "")
+                .setPassword(server["credential"] as? String ?: "")
+                .createIceServer()
+        }
+    }
 }
 
-class SimpleSdpObserver : SdpObserver {
+open class SimpleSdpObserver : SdpObserver {
     override fun onCreateSuccess(description: SessionDescription) {}
     override fun onSetSuccess() {}
     override fun onCreateFailure(error: String) {}

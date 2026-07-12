@@ -12,6 +12,7 @@ export function CallPanel({ deviceId, active, onClose }: { deviceId: string | nu
   const localVideo = useRef<HTMLVideoElement | null>(null);
   const remoteVideo = useRef<HTMLVideoElement | null>(null);
   const peerRef = useRef<RTCPeerConnection | null>(null);
+  const pendingIce = useRef<RTCIceCandidateInit[]>([]);
   const lastSeq = useRef(0);
 
   useEffect(() => {
@@ -26,6 +27,8 @@ export function CallPanel({ deviceId, active, onClose }: { deviceId: string | nu
       });
       if (cancelled) return;
       setCallId(data.call.id);
+      lastSeq.current = 0;
+      pendingIce.current = [];
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
       if (localVideo.current) localVideo.current.srcObject = stream;
       const peer = new RTCPeerConnection(data.rtcConfig);
@@ -67,10 +70,14 @@ export function CallPanel({ deviceId, active, onClose }: { deviceId: string | nu
       lastSeq.current = Math.max(lastSeq.current, signal.sequence);
       if (signal.signalType === "answer") {
         await peerRef.current?.setRemoteDescription(signal.payloadJson as unknown as RTCSessionDescriptionInit);
+        for (const candidate of pendingIce.current) await peerRef.current?.addIceCandidate(candidate);
+        pendingIce.current = [];
         setStatus("Connected");
       }
       if (signal.signalType === "ice") {
-        await peerRef.current?.addIceCandidate(signal.payloadJson as unknown as RTCIceCandidateInit);
+        const candidate = signal.payloadJson as unknown as RTCIceCandidateInit;
+        if (peerRef.current?.remoteDescription) await peerRef.current.addIceCandidate(candidate);
+        else pendingIce.current.push(candidate);
       }
       if (signal.signalType === "end") {
         setStatus("Call ended");

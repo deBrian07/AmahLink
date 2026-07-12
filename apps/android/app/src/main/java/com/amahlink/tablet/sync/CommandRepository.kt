@@ -16,7 +16,10 @@ class CommandRepository @Inject constructor(
     private val playback: PlaybackController,
     private val diagnostics: Diagnostics
 ) {
-    suspend fun poll(onIncomingCall: suspend (String) -> Unit = {}) {
+    suspend fun poll(
+        onIncomingCall: suspend (String) -> Unit = {},
+        onEndCall: suspend (String?) -> Unit = {}
+    ) {
         val settings = preferences.current()
         val token = settings.deviceToken ?: return
         val api = ApiFactory.create(settings.serverUrl)
@@ -32,8 +35,9 @@ class CommandRepository @Inject constructor(
                     "PLAY_MEDIA_NOW" -> (command.payloadJson["mediaAssetId"] as? String)?.let { playback.playMediaAsset(it) }
                     "PAUSE" -> playback.pause()
                     "RESUME" -> playback.resume()
-                    "STOP", "END_CALL" -> playback.stop()
+                    "STOP" -> playback.stop()
                     "START_CALL" -> (command.payloadJson["callId"] as? String)?.let { onIncomingCall(it) }
+                    "END_CALL" -> onEndCall(command.payloadJson["callId"] as? String)
                 }
                 api.completeCommand(auth, command.id)
                 dao.markCommand(ProcessedCommandEntity(command.id, System.currentTimeMillis(), "COMPLETED"))

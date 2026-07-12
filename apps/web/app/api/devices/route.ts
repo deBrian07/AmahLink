@@ -6,6 +6,7 @@ export async function GET() {
   try {
     await requireUser();
     const devices = await prisma.device.findMany({
+      where: { pairedAt: { not: null } },
       orderBy: { createdAt: "asc" },
       include: {
         currentMedia: { select: { id: true, title: true, type: true } },

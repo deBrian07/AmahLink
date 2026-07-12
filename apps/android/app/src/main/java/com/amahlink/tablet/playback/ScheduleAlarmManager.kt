@@ -19,7 +19,11 @@ object ScheduleAlarmManager {
     fun restore(context: Context) {
         CoroutineScope(Dispatchers.IO).launch {
             val db = Room.databaseBuilder(context, AmahLinkDatabase::class.java, "amahlink.db").build()
-            scheduleAll(context, db)
+            try {
+                scheduleAll(context, db)
+            } finally {
+                db.close()
+            }
         }
     }
 

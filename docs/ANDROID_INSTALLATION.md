@@ -35,13 +35,26 @@ adb install -r releases/AmahLink-v1.1.0.apk
 
 ## Redmi Pad SE 8.7 Setup
 
-Recommended manual settings:
+Complete this setup once before leaving the tablet at the hospital:
 
 - Keep tablet plugged in.
-- Disable aggressive battery optimization for AmahLink.
+- Set AmahLink battery usage to unrestricted and enable Xiaomi/HyperOS autostart for AmahLink.
 - Allow camera and microphone.
 - Allow exact alarms if prompted.
-- Keep Wi-Fi connected.
-- Keep the app open at bedside.
+- Save the hospital Wi-Fi network with auto-connect enabled. If hospital IT uses device allowlisting, set that network to use the tablet's device MAC instead of a randomized MAC.
+- Ask hospital IT for a long-lived bedside-device login or captive-portal exception. AmahLink cannot renew an expired hospital web-login session by itself.
+- Remove the lock-screen PIN if hospital policy allows it; Android cannot pass a lock screen after a reboot.
+- Keep AmahLink open and use Android screen pinning if staff should not be able to leave the app accidentally.
+- Arrange Android/HyperOS system updates only when a family member can verify Wi-Fi and AmahLink afterward.
+- Perform one controlled reboot and one Wi-Fi interruption test before deployment.
 
-The app restores periodic sync after boot, but Android may restrict automatic foreground launch after reboot. Open the app once after reboot if the home screen is not visible.
+While its bedside screen is open, AmahLink keeps the display awake, holds a high-performance Wi-Fi lock, retries failed background work with exponential backoff, and immediately synchronizes after connectivity returns. It also attempts to reopen after boot. Xiaomi/HyperOS may still block automatic foreground launch unless autostart and unrestricted battery access are enabled during initial setup.
+
+## Replacing The Tablet
+
+1. Sign into the dashboard and open **Setup**.
+2. Select **Unpair tablet** and confirm.
+3. Start AmahLink on the replacement tablet.
+4. Enter its six-digit code in **Setup**.
+
+The old credential is revoked immediately. The old tablet returns to pairing mode the next time it reaches Railway. Existing schedules move to the replacement bedside tablet, which downloads and verifies its own fresh local media copies.

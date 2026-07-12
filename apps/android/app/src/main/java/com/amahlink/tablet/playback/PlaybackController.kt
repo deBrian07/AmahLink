@@ -17,19 +17,21 @@ class PlaybackController @Inject constructor(
     private val dao: AmahLinkDao
 ) {
     private var player: ExoPlayer? = null
+    private var playbackListener: Player.Listener? = null
 
     suspend fun playMediaAsset(mediaAssetId: String, onEnded: () -> Unit = {}) {
         val media = dao.readyMediaForAsset(mediaAssetId) ?: return
         val file = File(media.localPath ?: return)
         val exo = player ?: ExoPlayer.Builder(context).build().also { player = it }
-        exo.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
-        exo.prepare()
-        exo.playWhenReady = true
-        exo.addListener(object : Player.Listener {
+        playbackListener?.let(exo::removeListener)
+        playbackListener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) onEnded()
             }
-        })
+        }.also(exo::addListener)
+        exo.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+        exo.prepare()
+        exo.playWhenReady = true
     }
 
     fun pause() {

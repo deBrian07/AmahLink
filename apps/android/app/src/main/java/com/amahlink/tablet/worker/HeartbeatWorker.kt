@@ -3,6 +3,7 @@ package com.amahlink.tablet.worker
 import android.content.Context
 import androidx.room.Room
 import androidx.work.CoroutineWorker
+import androidx.work.BackoffPolicy
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -20,12 +21,16 @@ class HeartbeatWorker(context: Context, params: WorkerParameters) : CoroutineWor
             Result.success()
         } catch (_: Throwable) {
             Result.retry()
+        } finally {
+            db.close()
         }
     }
 
     companion object {
         fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<HeartbeatWorker>(15, TimeUnit.MINUTES).build()
+            val request = PeriodicWorkRequestBuilder<HeartbeatWorker>(15, TimeUnit.MINUTES)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork("heartbeat", ExistingPeriodicWorkPolicy.UPDATE, request)
         }
     }

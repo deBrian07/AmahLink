@@ -15,19 +15,36 @@ export async function POST(request: Request) {
     }
 
     const deviceToken = randomToken(40);
-    const device = await prisma.device.create({
-      data: {
-        name: body.deviceName,
-        location: body.location,
-        deviceType: body.deviceType,
-        appVersion: body.appVersion,
-        tokenHash: hmacHash(deviceToken, "DEVICE_TOKEN_SECRET"),
-        pairedAt: now,
-        lastSeenAt: now
+    const { device, replacedDeviceId } = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.pairingCode.updateMany({
+        where: { id: pairing.id, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now }
+      });
+      if (claimed.count !== 1) throw fail("Pairing code is invalid or expired", 401);
+
+      const replaced = await tx.device.findFirst({
+        where: { pairedAt: null, deviceType: body.deviceType, schedules: { some: {} } },
+        orderBy: { updatedAt: "desc" }
+      });
+      const created = await tx.device.create({
+        data: {
+          name: body.deviceName,
+          location: body.location,
+          deviceType: body.deviceType,
+          appVersion: body.appVersion,
+          tokenHash: hmacHash(deviceToken, "DEVICE_TOKEN_SECRET"),
+          pairedAt: now,
+          lastSeenAt: now,
+          manifestRevision: replaced ? replaced.manifestRevision + 1 : 1
+        }
+      });
+      if (replaced) {
+        await tx.schedule.updateMany({ where: { deviceId: replaced.id }, data: { deviceId: created.id } });
       }
+      await tx.pairingCode.update({ where: { id: pairing.id }, data: { claimedDeviceId: created.id } });
+      return { device: created, replacedDeviceId: replaced?.id ?? null };
     });
-    await prisma.pairingCode.update({ where: { id: pairing.id }, data: { usedAt: now } });
-    await audit({ action: "PAIR_TABLET", deviceId: device.id });
+    await audit({ action: "PAIR_TABLET", deviceId: device.id, metadata: { replacedDeviceId } });
     return ok({ deviceId: device.id, deviceToken, manifestRevision: device.manifestRevision });
   } catch (error) {
     return handleRouteError(error);
