@@ -46,6 +46,7 @@ export function DashboardClient({
   const reload = () => window.location.reload();
 
   useEffect(() => {
+    if (calling) return;
     const refresh = () => {
       if (document.visibilityState === "visible") router.refresh();
     };
@@ -55,7 +56,7 @@ export function DashboardClient({
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [router]);
+  }, [calling, router]);
 
   async function logout() {
     await apiFetch("/api/auth/logout", { method: "POST", body: "{}" });

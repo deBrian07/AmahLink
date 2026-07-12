@@ -72,6 +72,7 @@ import com.amahlink.tablet.worker.SyncWorker
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -175,6 +176,7 @@ class TabletViewModel @Inject constructor(
     val ui: StateFlow<TabletUiState> = _ui.asStateFlow()
     private val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private var reconnectJob: Job? = null
+    private var callJob: Job? = null
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             if (hasInternetNetwork()) handleNetworkAvailable()
@@ -278,12 +280,25 @@ class TabletViewModel @Inject constructor(
     }
 
     fun answerCall(callId: String) {
-        viewModelScope.launch {
+        if (callJob?.isActive == true && _ui.value.activeCallId == callId) return
+        callJob?.cancel()
+        callJob = viewModelScope.launch {
             _ui.update { it.copy(inCall = true, incomingCallId = null, activeCallId = callId) }
             diagnostics.log("call_answering", callId)
-            runCatching { webRtcCallController.answer(callId) }
-                .onFailure { diagnostics.log("call_failed", it.message ?: "Unknown call error") }
-            _ui.update { it.copy(inCall = false, activeCallId = null) }
+            var attempts = 0
+            while (_ui.value.activeCallId == callId) {
+                try {
+                    webRtcCallController.answer(callId)
+                    if (_ui.value.activeCallId != callId) break
+                    diagnostics.log("call_reconnecting", "Call controller stopped; retrying")
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    diagnostics.log("call_reconnecting", error.message ?: "Unknown call error")
+                }
+                attempts += 1
+                delay((attempts.coerceAtMost(10) * 1_000L).coerceAtMost(10_000L))
+            }
         }
     }
 
@@ -296,6 +311,8 @@ class TabletViewModel @Inject constructor(
     }
 
     private fun endCallLocally() {
+        callJob?.cancel()
+        callJob = null
         webRtcCallController.disconnect()
         _ui.update { it.copy(inCall = false, incomingCallId = null, activeCallId = null) }
     }
@@ -344,6 +361,7 @@ class TabletViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        callJob?.cancel()
         runCatching { connectivityManager.unregisterNetworkCallback(networkCallback) }
         webRtcCallController.disconnect()
         super.onCleared()

@@ -1,6 +1,7 @@
 package com.amahlink.tablet.playback
 
 import android.content.Context
+import android.util.Log
 import com.amahlink.tablet.data.Preferences
 import com.amahlink.tablet.data.remote.ApiFactory
 import com.amahlink.tablet.data.remote.CallSignalRequest
@@ -66,13 +67,25 @@ class WebRtcCallController @Inject constructor(
         val answerResponse = api.answerCall(auth, callId)
         val iceServers = parseIceServers(answerResponse.data)
         disconnect()
+        lastSequence = 0
         try {
             val pc = createPeerConnection(callId, iceServers)
             callRunning = true
             var remoteDescriptionReady = false
             val pendingIce = mutableListOf<IceCandidate>()
+            var pollFailures = 0
             while (callRunning) {
-                val signals = api.callSignals(auth, callId, "tablet", lastSequence).data?.signals.orEmpty()
+                val signals = try {
+                    api.callSignals(auth, callId, "tablet", lastSequence).data?.signals.orEmpty().also {
+                        pollFailures = 0
+                    }
+                } catch (error: Throwable) {
+                    if (!callRunning) break
+                    pollFailures += 1
+                    Log.w("AmahLinkCall", "Signal poll failed ($pollFailures); keeping call active", error)
+                    delay((pollFailures.coerceAtMost(10) * 1_000L).coerceAtMost(10_000L))
+                    continue
+                }
                 for (signal in signals) {
                     lastSequence = maxOf(lastSequence, signal.sequence)
                     when (signal.signalType) {
@@ -88,14 +101,17 @@ class WebRtcCallController @Inject constructor(
                         }
                         "ice" -> {
                             val mid = signal.payloadJson["sdpMid"] as? String
-                            val index = (signal.payloadJson["sdpMLineIndex"] as? Double)?.toInt() ?: 0
+                            val index = (signal.payloadJson["sdpMLineIndex"] as? Number)?.toInt() ?: 0
                             val candidate = signal.payloadJson["candidate"] as? String
                             if (mid != null && candidate != null) {
                                 val ice = IceCandidate(mid, index, candidate)
                                 if (remoteDescriptionReady) pc.addIceCandidate(ice) else pendingIce.add(ice)
                             }
                         }
-                        "end" -> return
+                        "end" -> {
+                            Log.i("AmahLinkCall", "Remote end signal received")
+                            return
+                        }
                     }
                 }
                 delay(1000)
@@ -159,7 +175,9 @@ class WebRtcCallController @Inject constructor(
                 (receiver.track() as? VideoTrack)?.addSink(remoteRenderer)
             }
             override fun onSignalingChange(state: PeerConnection.SignalingState) {}
-            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {}
+            override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) {
+                Log.i("AmahLinkCall", "ICE connection state: $state")
+            }
             override fun onIceConnectionReceivingChange(receiving: Boolean) {}
             override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) {}
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) {}

@@ -18,7 +18,7 @@ export function CallPanel({ deviceId, active, onClose }: { deviceId: string | nu
   useEffect(() => {
     if (!active || !deviceId) return;
     let cancelled = false;
-    let interval: number | undefined;
+    let pollTimer: number | undefined;
     async function start() {
       setStatus("Starting call...");
       const data = await apiFetch<{ call: { id: string }; rtcConfig: RTCConfiguration }>("/api/calls", {
@@ -46,12 +46,22 @@ export function CallPanel({ deviceId, active, onClose }: { deviceId: string | nu
       await peer.setLocalDescription(offer);
       await sendSignal(data.call.id, "offer", offer);
       setStatus("Ringing tablet...");
-      interval = window.setInterval(() => poll(data.call.id), 1000);
+      const pollContinuously = async () => {
+        if (cancelled) return;
+        try {
+          await poll(data.call.id);
+        } catch (error) {
+          if (!cancelled) setStatus(error instanceof Error ? `Reconnecting: ${error.message}` : "Reconnecting...");
+        } finally {
+          if (!cancelled) pollTimer = window.setTimeout(pollContinuously, 1000);
+        }
+      };
+      void pollContinuously();
     }
     start().catch((error) => setStatus(error instanceof Error ? error.message : "Call failed"));
     return () => {
       cancelled = true;
-      if (interval) window.clearInterval(interval);
+      if (pollTimer) window.clearTimeout(pollTimer);
       peerRef.current?.getSenders().forEach((sender) => sender.track?.stop());
       peerRef.current?.close();
     };
