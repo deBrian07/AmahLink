@@ -16,6 +16,8 @@ import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
 import org.webrtc.Camera2Enumerator
 import org.webrtc.DataChannel
+import org.webrtc.DefaultVideoDecoderFactory
+import org.webrtc.DefaultVideoEncoderFactory
 import org.webrtc.EglBase
 import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
@@ -159,7 +161,11 @@ class WebRtcCallController @Inject constructor(
     }
 
     private fun createPeerConnection(callId: String, iceServers: List<PeerConnection.IceServer>): PeerConnection {
-        val factory = factory ?: PeerConnectionFactory.builder().createPeerConnectionFactory().also { factory = it }
+        val factory = factory ?: PeerConnectionFactory.builder()
+            .setVideoEncoderFactory(DefaultVideoEncoderFactory(eglBase.eglBaseContext, true, true))
+            .setVideoDecoderFactory(DefaultVideoDecoderFactory(eglBase.eglBaseContext))
+            .createPeerConnectionFactory()
+            .also { factory = it }
         val pc = factory.createPeerConnection(PeerConnection.RTCConfiguration(iceServers), object : PeerConnection.Observer {
             override fun onIceCandidate(candidate: IceCandidate) {
                 signalingScope.launch {
