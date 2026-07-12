@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createScheduleSchema, heartbeatSchema, presignUploadSchema } from "@amahlink/validation";
+import { createScheduleSchema, heartbeatSchema, presenceSchema, presignUploadSchema } from "@amahlink/validation";
 import { onlineState } from "../lib/device-status";
 
 describe("request validation", () => {
@@ -50,6 +50,30 @@ describe("request validation", () => {
     });
     expect(parsed.batteryPercent).toBe(82);
     expect(parsed.presenceState).toBe("IN_BED");
+  });
+
+  it("accepts heartbeat null fields omitted by the Android JSON adapter", () => {
+    const parsed = heartbeatSchema.parse({
+      deviceId: "11111111-1111-4111-8111-111111111111",
+      timestamp: new Date().toISOString(),
+      isCharging: false,
+      appVersion: "1.0.0-debug",
+      playbackState: "IDLE",
+      currentVolume: 0.8,
+      cameraAvailable: true,
+      microphoneAvailable: true,
+      pendingDownloadCount: 0,
+      failedDownloadCount: 0,
+      presenceState: "AWAY"
+    });
+    expect(parsed.currentMediaId).toBeNull();
+    expect(parsed.lastSuccessfulSync).toBeNull();
+  });
+
+  it("only accepts explicit bedside presence states", () => {
+    expect(presenceSchema.parse({ presenceState: "IN_BED" }).presenceState).toBe("IN_BED");
+    expect(presenceSchema.parse({ presenceState: "AWAY" }).presenceState).toBe("AWAY");
+    expect(() => presenceSchema.parse({ presenceState: "UNKNOWN" })).toThrow();
   });
 
   it("rejects oversized video uploads", () => {

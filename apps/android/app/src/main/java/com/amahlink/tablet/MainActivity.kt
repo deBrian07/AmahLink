@@ -316,7 +316,10 @@ class TabletViewModel @Inject constructor(
         viewModelScope.launch {
             preferences.setPresenceState(state)
             diagnostics.log("presence_changed", state)
-            runCatching { heartbeatRepository.send(playbackState = if (_ui.value.inCall) "CALLING" else "IDLE") }
+            runDeviceRequest {
+                heartbeatRepository.sendPresence(state)
+                diagnostics.log("presence_sent", state)
+            }
         }
     }
 

@@ -21,6 +21,9 @@ interface AmahLinkApi {
     @POST("/api/tablet/heartbeat")
     suspend fun heartbeat(@Header("Authorization") auth: String, @Body body: HeartbeatRequest): ApiEnvelope<Map<String, Any?>>
 
+    @POST("/api/tablet/presence")
+    suspend fun presence(@Header("Authorization") auth: String, @Body body: PresenceRequest): ApiEnvelope<Map<String, Any?>>
+
     @POST("/api/tablet/unpair")
     suspend fun unpair(@Header("Authorization") auth: String): ApiEnvelope<Map<String, Any?>>
 

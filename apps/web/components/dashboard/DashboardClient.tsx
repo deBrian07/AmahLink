@@ -2,7 +2,8 @@
 
 import type { DeviceMediaState, MediaAsset, MediaVersion, Playlist, Schedule } from "@prisma/client";
 import { CalendarDays, Home, Library, LogOut, Settings } from "lucide-react";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { apiFetch } from "./api";
 import { CallPanel } from "./CallPanel";
 import { CommandPanel } from "./CommandPanel";
@@ -38,10 +39,23 @@ export function DashboardClient({
   playlists: Playlist[];
   userEmail: string;
 }) {
+  const router = useRouter();
   const [view, setView] = useState<View>("home");
   const [calling, setCalling] = useState(false);
   const device = devices[0] ?? null;
   const reload = () => window.location.reload();
+
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    const interval = window.setInterval(refresh, 10_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [router]);
 
   async function logout() {
     await apiFetch("/api/auth/logout", { method: "POST", body: "{}" });

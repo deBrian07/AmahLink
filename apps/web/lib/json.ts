@@ -15,6 +15,11 @@ export function fail(message: string, status = 400, details?: unknown) {
 
 export function handleRouteError(error: unknown) {
   if (error instanceof ZodError) {
+    console.warn(JSON.stringify({
+      level: "warn",
+      event: "request_validation_failed",
+      issues: error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message }))
+    }));
     return fail("Invalid request", 422, error.flatten());
   }
   if (error instanceof Response) {

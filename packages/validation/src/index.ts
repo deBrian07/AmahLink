@@ -47,20 +47,24 @@ export const tabletPairSchema = z.object({
 export const heartbeatSchema = z.object({
   deviceId: uuidSchema,
   timestamp: z.string().datetime(),
-  batteryPercent: z.number().int().min(0).max(100).nullable(),
+  batteryPercent: z.number().int().min(0).max(100).nullish().default(null),
   isCharging: z.boolean(),
-  availableStorageBytes: z.number().int().nonnegative().nullable(),
-  totalStorageBytes: z.number().int().nonnegative().nullable(),
+  availableStorageBytes: z.number().int().nonnegative().nullish().default(null),
+  totalStorageBytes: z.number().int().nonnegative().nullish().default(null),
   appVersion: z.string().min(1).max(40),
-  currentMediaId: uuidSchema.nullable(),
+  currentMediaId: uuidSchema.nullish().default(null),
   playbackState: z.enum(["IDLE", "PLAYING", "PAUSED", "CALLING", "ERROR"]),
   currentVolume: z.number().min(0).max(1),
   cameraAvailable: z.boolean(),
   microphoneAvailable: z.boolean(),
-  lastSuccessfulSync: z.string().datetime().nullable(),
+  lastSuccessfulSync: z.string().datetime().nullish().default(null),
   pendingDownloadCount: z.number().int().nonnegative(),
   failedDownloadCount: z.number().int().nonnegative(),
   presenceState: z.enum(["UNKNOWN", "IN_BED", "AWAY"]).optional()
+});
+
+export const presenceSchema = z.object({
+  presenceState: z.enum(["IN_BED", "AWAY"])
 });
 
 export const presignUploadSchema = z.object({

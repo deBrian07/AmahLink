@@ -10,6 +10,7 @@ import com.amahlink.tablet.data.Preferences
 import com.amahlink.tablet.data.local.AmahLinkDao
 import com.amahlink.tablet.data.remote.ApiFactory
 import com.amahlink.tablet.data.remote.HeartbeatRequest
+import com.amahlink.tablet.data.remote.PresenceRequest
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
 import javax.inject.Inject
@@ -21,6 +22,13 @@ class HeartbeatRepository @Inject constructor(
     private val preferences: Preferences,
     private val dao: AmahLinkDao
 ) {
+    suspend fun sendPresence(state: String) {
+        require(state == "IN_BED" || state == "AWAY") { "Invalid presence state" }
+        val settings = preferences.current()
+        val token = settings.deviceToken ?: return
+        ApiFactory.create(settings.serverUrl).presence("Bearer $token", PresenceRequest(state))
+    }
+
     suspend fun send(playbackState: String = "IDLE", currentMediaId: String? = null, volume: Double = 0.8) {
         val settings = preferences.current()
         val token = settings.deviceToken ?: return

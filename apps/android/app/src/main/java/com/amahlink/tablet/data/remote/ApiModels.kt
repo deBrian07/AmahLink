@@ -26,6 +26,8 @@ data class HeartbeatRequest(
     val presenceState: String
 )
 
+data class PresenceRequest(val presenceState: String)
+
 data class SyncResponse(
     val upToDate: Boolean,
     val revision: Int,
