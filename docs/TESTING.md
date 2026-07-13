@@ -70,5 +70,7 @@ Full end-to-end scenarios require a Railway deployment, a real Storage Bucket, a
 3. Turn Wi-Fi off and confirm downloaded scheduled playback.
 4. Replace media and confirm old file remains while new file downloads.
 5. Send remote play/pause/stop commands.
-6. Start a WebRTC call and confirm auto-answer.
+6. Start a LiveKit call and confirm auto-answer.
 7. Reboot tablet and confirm pairing/schedules survive.
+
+Before hospital handoff, complete every physical-device check in [REDMI_DEPLOYMENT.md](REDMI_DEPLOYMENT.md). Emulator tests do not validate Xiaomi boot behavior, captive-portal retention, camera orientation, speaker feedback, thermal behavior, or 48-hour stability.

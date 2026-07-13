@@ -46,3 +46,5 @@ Package:
 ```bash
 scripts/create-release.sh 1.0.0
 ```
+
+The first hospital installation and every future physical update must use this same keystore. Follow [REDMI_DEPLOYMENT.md](REDMI_DEPLOYMENT.md) for device-owner provisioning and the mandatory acceptance tests.

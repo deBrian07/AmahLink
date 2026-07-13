@@ -3,6 +3,7 @@ package com.amahlink.tablet
 import com.amahlink.tablet.data.local.ScheduleEntity
 import com.amahlink.tablet.domain.LocalMediaVersion
 import com.amahlink.tablet.domain.ManifestPlanner
+import com.amahlink.tablet.domain.NightModePolicy
 import com.amahlink.tablet.domain.PlaybackKind
 import com.amahlink.tablet.domain.PlaybackPriority
 import com.amahlink.tablet.domain.RemoteMediaVersion
@@ -15,6 +16,21 @@ import org.junit.Test
 import java.time.Instant
 
 class DomainLogicTest {
+    @Test
+    fun nightModeUsesTaipeiBoundaries() {
+        assertTrue(NightModePolicy.isQuietHours(Instant.parse("2026-07-13T12:00:00Z"))) // 20:00
+        assertTrue(NightModePolicy.isQuietHours(Instant.parse("2026-07-14T00:44:59Z"))) // 08:44:59
+        assertFalse(NightModePolicy.isQuietHours(Instant.parse("2026-07-14T00:45:00Z"))) // 08:45
+        assertFalse(NightModePolicy.isQuietHours(Instant.parse("2026-07-14T11:59:59Z"))) // 19:59:59
+    }
+
+    @Test
+    fun nightModeSchedulesNextBoundary() {
+        assertEquals(
+            Instant.parse("2026-07-14T00:45:00Z"),
+            NightModePolicy.nextBoundary(Instant.parse("2026-07-13T22:00:00Z"))
+        )
+    }
     @Test
     fun manifestPlannerSkipsReadyMatchingFiles() {
         val remote = listOf(RemoteMediaVersion("v1", "abc", 10))

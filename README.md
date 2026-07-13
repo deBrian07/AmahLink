@@ -37,6 +37,13 @@ Built APK artifacts are copied by:
 scripts/create-release.sh 1.0.0
 ```
 
+For the one-time Redmi kiosk installation and physical acceptance process, follow [`docs/REDMI_DEPLOYMENT.md`](docs/REDMI_DEPLOYMENT.md). The USB workflow is:
+
+```bash
+scripts/provision-redmi.sh releases/AmahLink-v1.0.0.apk
+scripts/verify-redmi.sh
+```
+
 ## Current Verification
 
 - Web TypeScript: passed
@@ -45,6 +52,7 @@ scripts/create-release.sh 1.0.0
 - Android unit tests: passed
 - Android debug APK: built
 - Android signed release APK: built
+- Android release lint: passed
 
 ## Important Local Files
 

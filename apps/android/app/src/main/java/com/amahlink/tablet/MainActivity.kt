@@ -1,6 +1,7 @@
 package com.amahlink.tablet
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -56,12 +57,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import com.amahlink.tablet.data.AppSettings
+import com.amahlink.tablet.admin.DedicatedDeviceManager
 import com.amahlink.tablet.data.Preferences
 import com.amahlink.tablet.data.local.AmahLinkDatabase
 import com.amahlink.tablet.data.remote.ApiFactory
 import com.amahlink.tablet.playback.PlaybackController
 import com.amahlink.tablet.playback.ScheduleAlarmManager
 import com.amahlink.tablet.playback.WebRtcCallController
+import com.amahlink.tablet.domain.NightModePolicy
 import com.amahlink.tablet.sync.CommandRepository
 import com.amahlink.tablet.sync.Diagnostics
 import com.amahlink.tablet.sync.HeartbeatRepository
@@ -69,6 +72,7 @@ import com.amahlink.tablet.sync.PairingRepository
 import com.amahlink.tablet.sync.SyncRepository
 import com.amahlink.tablet.worker.HeartbeatWorker
 import com.amahlink.tablet.worker.SyncWorker
+import com.amahlink.tablet.worker.ReliabilityAlarmManager
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -91,6 +95,7 @@ data class TabletUiState(
     val incomingCallId: String? = null,
     val activeCallId: String? = null,
     val inCall: Boolean = false,
+    val quietHours: Boolean = NightModePolicy.isQuietHours(),
     val adminOpen: Boolean = false
 )
 
@@ -102,18 +107,30 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching { DedicatedDeviceManager.configure(this) }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         keepWifiActive()
         hideSystemUi()
-        permissionLauncher.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+        val permissions = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            permissions += Manifest.permission.POST_NOTIFICATIONS
+        }
+        permissionLauncher.launch(permissions.toTypedArray())
         SyncWorker.schedule(this)
         HeartbeatWorker.schedule(this)
+        ReliabilityAlarmManager.schedule(this)
         handleIntent()
         setContent {
             AmahTheme {
                 TabletApp(viewModel)
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        DedicatedDeviceManager.enterKiosk(this)
+        ReliabilityAlarmManager.schedule(this)
     }
 
     @Suppress("DEPRECATION")
@@ -156,6 +173,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.action == ScheduleAlarmManager.ACTION_PLAY_SCHEDULE) {
             intent.getStringExtra(ScheduleAlarmManager.EXTRA_MEDIA_ASSET_ID)?.let { viewModel.playMedia(it) }
         }
+        ReliabilityAlarmManager.schedule(this)
     }
 }
 
@@ -209,6 +227,12 @@ class TabletViewModel @Inject constructor(
             preferences.settings.collect { settings ->
                 _ui.update { it.copy(settings = settings, connected = settings.paired && hasInternetNetwork()) }
                 if (!settings.paired) startPairing()
+            }
+        }
+        viewModelScope.launch {
+            while (true) {
+                _ui.update { it.copy(quietHours = NightModePolicy.isQuietHours()) }
+                delay(15_000)
             }
         }
         viewModelScope.launch {
@@ -384,12 +408,26 @@ fun AmahTheme(content: @Composable () -> Unit) {
 fun TabletApp(viewModel: TabletViewModel) {
     val ui by viewModel.ui.collectAsState()
     val incomingCallId = ui.incomingCallId
+    val blackout = ui.quietHours && ui.settings?.paired == true && !ui.inCall && incomingCallId == null
+    val view = androidx.compose.ui.platform.LocalView.current
+    LaunchedEffect(blackout) {
+        val activity = view.context as? Activity
+        activity?.window?.attributes = activity?.window?.attributes?.apply {
+            screenBrightness = if (blackout) 0f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
+    }
     when {
         ui.inCall -> CallScreen(viewModel)
         incomingCallId != null -> IncomingCallScreen(incomingCallId, viewModel)
+        blackout -> NightScreen()
         ui.settings?.paired == true -> HomeScreen(ui, viewModel)
         else -> PairingScreen(ui)
     }
+}
+
+@Composable
+fun NightScreen() {
+    Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {}
 }
 
 @Composable
@@ -491,6 +529,8 @@ fun AdminDialog(ui: TabletUiState, viewModel: TabletViewModel, onDismiss: () -> 
                     OutlinedButton(onClick = { viewModel.unpair() }) { Text("Unpair device") }
                     Text("Device: ${ui.settings?.deviceId ?: "Not paired"}")
                     Text("App: ${BuildConfig.VERSION_NAME}")
+                    Text("Kiosk: ${if (DedicatedDeviceManager.isDeviceOwner(androidx.compose.ui.platform.LocalContext.current)) "Device owner" else "Not provisioned"}")
+                    Text("Night screen: 20:00-08:45 Asia/Taipei")
                 }
             }
         },

@@ -35,6 +35,8 @@ adb install -r releases/AmahLink-v1.1.0.apk
 
 ## Redmi Pad SE 8.7 Setup
 
+For the production dedicated-device procedure, use [REDMI_DEPLOYMENT.md](REDMI_DEPLOYMENT.md) and `scripts/provision-redmi.sh`. The steps below describe ordinary sideloading only and do not create a locked kiosk.
+
 Complete this setup once before leaving the tablet at the hospital:
 
 - Keep tablet plugged in.
@@ -48,7 +50,7 @@ Complete this setup once before leaving the tablet at the hospital:
 - Arrange Android/HyperOS system updates only when a family member can verify Wi-Fi and AmahLink afterward.
 - Perform one controlled reboot and one Wi-Fi interruption test before deployment.
 
-While its bedside screen is open, AmahLink keeps the display awake, holds a high-performance Wi-Fi lock, retries failed background work with exponential backoff, and immediately synchronizes after connectivity returns. It also attempts to reopen after boot. Xiaomi/HyperOS may still block automatic foreground launch unless autostart and unrestricted battery access are enabled during initial setup.
+While its bedside screen is open, AmahLink keeps the display awake, holds a high-performance Wi-Fi lock, retries failed background work with exponential backoff, and immediately synchronizes after connectivity returns. Production provisioning installs AmahLink as device owner, enables lock-task mode, removes the keyguard, and verifies foreground startup.
 
 ## Replacing The Tablet
 
