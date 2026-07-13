@@ -84,6 +84,8 @@ Dashboard mutations require the session cookie and `x-csrf-token` matching the r
 - `POST /api/tablet/commands/:id/complete`
 - `POST /api/tablet/commands/:id/fail`
 
+`SET_NIGHT_MODE_OVERRIDE` uses `{ "enabled": true }` to temporarily show the bedside buttons during the nightly blackout, or `{ "enabled": false }` to immediately resume the black screen. The tablet clears the temporary override automatically at 08:45 Asia/Taipei.
+
 ## Calls
 
 - `POST /api/calls`

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createScheduleSchema, heartbeatSchema, presenceSchema, presignUploadSchema } from "@amahlink/validation";
+import { commandTypeSchema, createCommandSchema, createScheduleSchema, heartbeatSchema, presenceSchema, presignUploadSchema } from "@amahlink/validation";
 import { onlineState } from "../lib/device-status";
 
 describe("request validation", () => {
@@ -46,10 +46,13 @@ describe("request validation", () => {
       lastSuccessfulSync: null,
       pendingDownloadCount: 0,
       failedDownloadCount: 0,
-      presenceState: "IN_BED"
+      presenceState: "IN_BED",
+      nightModeActive: true,
+      nightModeOverride: false
     });
     expect(parsed.batteryPercent).toBe(82);
     expect(parsed.presenceState).toBe("IN_BED");
+    expect(parsed.nightModeActive).toBe(true);
   });
 
   it("accepts heartbeat null fields omitted by the Android JSON adapter", () => {
@@ -74,6 +77,12 @@ describe("request validation", () => {
     expect(presenceSchema.parse({ presenceState: "IN_BED" }).presenceState).toBe("IN_BED");
     expect(presenceSchema.parse({ presenceState: "AWAY" }).presenceState).toBe("AWAY");
     expect(() => presenceSchema.parse({ presenceState: "UNKNOWN" })).toThrow();
+  });
+
+  it("accepts the night-screen override command", () => {
+    expect(commandTypeSchema.parse("SET_NIGHT_MODE_OVERRIDE")).toBe("SET_NIGHT_MODE_OVERRIDE");
+    expect(createCommandSchema.parse({ type: "SET_NIGHT_MODE_OVERRIDE", payload: { enabled: true } }).payload.enabled).toBe(true);
+    expect(() => createCommandSchema.parse({ type: "SET_NIGHT_MODE_OVERRIDE", payload: {} })).toThrow();
   });
 
   it("rejects oversized video uploads", () => {

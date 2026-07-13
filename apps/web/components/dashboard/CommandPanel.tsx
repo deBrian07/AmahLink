@@ -1,7 +1,7 @@
 "use client";
 
 import type { MediaAsset, Playlist } from "@prisma/client";
-import { Pause, Phone, Play, RefreshCw, RotateCcw, Square } from "lucide-react";
+import { Moon, Pause, Phone, Play, RefreshCw, RotateCcw, Square, Sun } from "lucide-react";
 import { useMemo, useState } from "react";
 import { apiFetch } from "./api";
 
@@ -9,11 +9,15 @@ export function CommandPanel({
   deviceId,
   media,
   playlists,
+  nightModeActive,
+  nightModeOverride,
   onStartCall
 }: {
   deviceId: string | null;
   media: MediaAsset[];
   playlists: Playlist[];
+  nightModeActive: boolean;
+  nightModeOverride: boolean;
   onStartCall: () => void;
 }) {
   const choices = useMemo(() => [
@@ -76,6 +80,14 @@ export function CommandPanel({
         <Control icon={<RotateCcw size={18} />} label="Resume" onClick={() => command("RESUME")} disabled={!deviceId} />
         <Control icon={<Square size={17} />} label="Stop" onClick={() => command("STOP")} disabled={!deviceId} danger />
         <Control icon={<RefreshCw size={18} />} label="Sync" onClick={() => command("SYNC_NOW")} disabled={!deviceId} />
+        {(nightModeActive || nightModeOverride) ? (
+          <Control
+            icon={nightModeOverride ? <Moon size={18} /> : <Sun size={18} />}
+            label={nightModeOverride ? "Resume night screen" : "Wake tablet"}
+            onClick={() => command("SET_NIGHT_MODE_OVERRIDE", { enabled: !nightModeOverride })}
+            disabled={!deviceId}
+          />
+        ) : null}
       </div>
       {message ? <p role="status" className="mt-4 rounded-md bg-[#f3f7f3] px-3 py-2 text-sm">{message}</p> : null}
     </section>

@@ -102,7 +102,14 @@ export function DashboardClient({
           <div className="grid gap-5 lg:grid-cols-[1.08fr_0.92fr]">
             <StatusCard device={device} />
             <div className="grid content-start gap-5">
-              <CommandPanel deviceId={device?.id ?? null} media={media} playlists={playlists} onStartCall={() => setCalling(true)} />
+              <CommandPanel
+                deviceId={device?.id ?? null}
+                media={media}
+                playlists={playlists}
+                nightModeActive={device?.nightModeActive ?? false}
+                nightModeOverride={device?.nightModeOverride ?? false}
+                onStartCall={() => setCalling(true)}
+              />
               <CallPanel deviceId={device?.id ?? null} active={calling} onClose={closeCall} />
               <UpcomingSchedules schedules={schedules} onOpen={() => setView("schedules")} />
             </div>

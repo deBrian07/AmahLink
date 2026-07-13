@@ -25,6 +25,8 @@ export async function POST(request: Request) {
         lastSuccessfulSyncAt: body.lastSuccessfulSync ? new Date(body.lastSuccessfulSync) : null,
         pendingDownloadCount: body.pendingDownloadCount,
         failedDownloadCount: body.failedDownloadCount,
+        ...(body.nightModeActive !== undefined ? { nightModeActive: body.nightModeActive } : {}),
+        ...(body.nightModeOverride !== undefined ? { nightModeOverride: body.nightModeOverride } : {}),
         ...(body.presenceState
           ? {
               presenceState: body.presenceState,

@@ -1,5 +1,5 @@
 import type { Device, DeviceMediaState, MediaAsset, MediaVersion } from "@prisma/client";
-import { Battery, BedDouble, CheckCircle2, ChevronDown, CircleAlert, DoorOpen, HardDrive, PlugZap, Tablet, Wifi } from "lucide-react";
+import { Battery, BedDouble, CheckCircle2, ChevronDown, CircleAlert, DoorOpen, HardDrive, Moon, PlugZap, Sun, Tablet, Wifi } from "lucide-react";
 import { formatBytes, onlineState, relativeTime } from "@/lib/device-status";
 
 export type DeviceWithState = Device & {
@@ -49,6 +49,14 @@ export function StatusCard({ device }: { device: DeviceWithState | null }) {
         <Summary label="Battery" value={device.batteryPercent === null ? "Unknown" : `${device.batteryPercent}%${device.isCharging ? " · Charging" : ""}`} />
         <Summary label="Playing now" value={device.currentMedia?.title ?? "Nothing"} />
         <Summary label="Media" value={ready ? "All ready" : `${pending} pending, ${failed} failed`} danger={failed > 0} />
+      </div>
+
+      <div className={`mt-4 flex items-center gap-3 rounded-lg border p-3 ${device.nightModeActive ? "border-slate-300 bg-slate-100 text-slate-900" : device.nightModeOverride ? "border-amber-200 bg-amber-50 text-amber-900" : "border-[#dbe4dc] bg-[#f4f6f2] text-[#39433d]"}`}>
+        {device.nightModeActive ? <Moon size={20} /> : <Sun size={20} />}
+        <div>
+          <p className="font-semibold">{device.nightModeActive ? "Night screen is on" : device.nightModeOverride ? "Night screen temporarily off" : "Night screen scheduled"}</p>
+          <p className="text-sm opacity-75">{device.nightModeActive ? "Display is black; calls, Wi-Fi, schedules, and sync stay active." : device.nightModeOverride ? "The normal nurse buttons are visible until 08:45 or until you turn night screen back on." : "Every day from 20:00 to 08:45 Taipei time."}</p>
+        </div>
       </div>
 
       <details className="group mt-4 border-t border-[#e4ebe5] pt-4">

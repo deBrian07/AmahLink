@@ -1,0 +1,7 @@
+-- AlterTable
+ALTER TABLE "Device"
+ADD COLUMN "nightModeActive" BOOLEAN NOT NULL DEFAULT false,
+ADD COLUMN "nightModeOverride" BOOLEAN NOT NULL DEFAULT false;
+
+-- AlterEnum
+ALTER TYPE "CommandType" ADD VALUE 'SET_NIGHT_MODE_OVERRIDE';

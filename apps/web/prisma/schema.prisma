@@ -57,6 +57,7 @@ enum CommandType {
   REFRESH_STATUS
   START_CALL
   END_CALL
+  SET_NIGHT_MODE_OVERRIDE
 }
 
 enum CommandStatus {
@@ -143,6 +144,8 @@ model Device {
   playbackState            PlaybackState @default(IDLE)
   presenceState            PresenceState @default(UNKNOWN)
   presenceUpdatedAt        DateTime?
+  nightModeActive          Boolean       @default(false)
+  nightModeOverride        Boolean       @default(false)
   currentVolume            Float         @default(0.8)
   cameraAvailable          Boolean       @default(false)
   microphoneAvailable      Boolean       @default(false)

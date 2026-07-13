@@ -23,7 +23,9 @@ data class HeartbeatRequest(
     val lastSuccessfulSync: String?,
     val pendingDownloadCount: Int,
     val failedDownloadCount: Int,
-    val presenceState: String
+    val presenceState: String,
+    val nightModeActive: Boolean,
+    val nightModeOverride: Boolean
 )
 
 data class PresenceRequest(val presenceState: String)

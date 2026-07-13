@@ -23,7 +23,8 @@ data class AppSettings(
     val pairingId: String?,
     val pairingCode: String?,
     val pendingDeviceToken: String?,
-    val presenceState: String
+    val presenceState: String,
+    val nightModeOverride: Boolean
 ) {
     val paired: Boolean get() = !deviceId.isNullOrBlank() && !deviceToken.isNullOrBlank()
 }
@@ -40,6 +41,7 @@ class Preferences(private val context: Context) {
         val pairingCode = stringPreferencesKey("pairing_code")
         val pendingDeviceToken = stringPreferencesKey("pending_device_token")
         val presenceState = stringPreferencesKey("presence_state")
+        val nightModeOverride = booleanPreferencesKey("night_mode_override")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -53,7 +55,8 @@ class Preferences(private val context: Context) {
             pairingId = prefs[Keys.pairingId],
             pairingCode = prefs[Keys.pairingCode],
             pendingDeviceToken = prefs[Keys.pendingDeviceToken],
-            presenceState = prefs[Keys.presenceState] ?: "UNKNOWN"
+            presenceState = prefs[Keys.presenceState] ?: "UNKNOWN",
+            nightModeOverride = prefs[Keys.nightModeOverride] ?: false
         )
     }
 
@@ -92,6 +95,10 @@ class Preferences(private val context: Context) {
         context.dataStore.edit { it[Keys.presenceState] = state }
     }
 
+    suspend fun setNightModeOverride(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.nightModeOverride] = enabled }
+    }
+
     suspend fun unpair() {
         context.dataStore.edit {
             it.remove(Keys.deviceId)
@@ -100,6 +107,7 @@ class Preferences(private val context: Context) {
             it.remove(Keys.pairingId)
             it.remove(Keys.pairingCode)
             it.remove(Keys.pendingDeviceToken)
+            it.remove(Keys.nightModeOverride)
         }
     }
 }

@@ -16,7 +16,8 @@ export const commandTypeSchema = z.enum([
   "SYNC_NOW",
   "REFRESH_STATUS",
   "START_CALL",
-  "END_CALL"
+  "END_CALL",
+  "SET_NIGHT_MODE_OVERRIDE"
 ]);
 export const repeatModeSchema = z.enum(["NONE", "ONE", "ALL"]);
 
@@ -60,7 +61,9 @@ export const heartbeatSchema = z.object({
   lastSuccessfulSync: z.string().datetime().nullish().default(null),
   pendingDownloadCount: z.number().int().nonnegative(),
   failedDownloadCount: z.number().int().nonnegative(),
-  presenceState: z.enum(["UNKNOWN", "IN_BED", "AWAY"]).optional()
+  presenceState: z.enum(["UNKNOWN", "IN_BED", "AWAY"]).optional(),
+  nightModeActive: z.boolean().optional(),
+  nightModeOverride: z.boolean().optional()
 });
 
 export const presenceSchema = z.object({
@@ -153,6 +156,14 @@ export const createCommandSchema = z.object({
   type: commandTypeSchema,
   payload: z.record(z.string(), z.unknown()).default({}),
   expiresInSeconds: z.number().int().min(5).max(86400).default(300)
+}).superRefine((value, context) => {
+  if (value.type === "SET_NIGHT_MODE_OVERRIDE" && typeof value.payload.enabled !== "boolean") {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["payload", "enabled"],
+      message: "Night-mode override requires a boolean enabled value"
+    });
+  }
 });
 
 export const commandFailureSchema = z.object({

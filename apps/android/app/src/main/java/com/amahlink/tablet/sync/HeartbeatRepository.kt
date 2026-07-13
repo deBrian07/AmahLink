@@ -11,6 +11,7 @@ import com.amahlink.tablet.data.local.AmahLinkDao
 import com.amahlink.tablet.data.remote.ApiFactory
 import com.amahlink.tablet.data.remote.HeartbeatRequest
 import com.amahlink.tablet.data.remote.PresenceRequest
+import com.amahlink.tablet.domain.NightModePolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
 import javax.inject.Inject
@@ -55,7 +56,9 @@ class HeartbeatRepository @Inject constructor(
             lastSuccessfulSync = null,
             pendingDownloadCount = media.count { it.downloadState in listOf("PENDING", "DOWNLOADING", "VERIFYING") },
             failedDownloadCount = media.count { it.downloadState == "FAILED" },
-            presenceState = settings.presenceState
+            presenceState = settings.presenceState,
+            nightModeActive = NightModePolicy.isQuietHours() && !settings.nightModeOverride,
+            nightModeOverride = settings.nightModeOverride
         )
         ApiFactory.create(settings.serverUrl).heartbeat("Bearer $token", request)
     }

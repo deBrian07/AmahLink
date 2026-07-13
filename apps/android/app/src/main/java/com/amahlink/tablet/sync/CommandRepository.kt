@@ -13,6 +13,7 @@ class CommandRepository @Inject constructor(
     private val preferences: Preferences,
     private val dao: AmahLinkDao,
     private val syncRepository: SyncRepository,
+    private val heartbeatRepository: HeartbeatRepository,
     private val playback: PlaybackController,
     private val diagnostics: Diagnostics
 ) {
@@ -38,6 +39,12 @@ class CommandRepository @Inject constructor(
                     "STOP" -> playback.stop()
                     "START_CALL" -> (command.payloadJson["callId"] as? String)?.let { onIncomingCall(it) }
                     "END_CALL" -> onEndCall(command.payloadJson["callId"] as? String)
+                    "SET_NIGHT_MODE_OVERRIDE" -> {
+                        val enabled = command.payloadJson["enabled"] as? Boolean
+                            ?: error("Night-mode override command requires enabled")
+                        preferences.setNightModeOverride(enabled)
+                        heartbeatRepository.send()
+                    }
                 }
                 api.completeCommand(auth, command.id)
                 dao.markCommand(ProcessedCommandEntity(command.id, System.currentTimeMillis(), "COMPLETED"))

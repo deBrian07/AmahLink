@@ -96,6 +96,7 @@ data class TabletUiState(
     val activeCallId: String? = null,
     val inCall: Boolean = false,
     val quietHours: Boolean = NightModePolicy.isQuietHours(),
+    val nightModeOverride: Boolean = false,
     val adminOpen: Boolean = false
 )
 
@@ -225,13 +226,24 @@ class TabletViewModel @Inject constructor(
         connectivityManager.registerDefaultNetworkCallback(networkCallback)
         viewModelScope.launch {
             preferences.settings.collect { settings ->
-                _ui.update { it.copy(settings = settings, connected = settings.paired && hasInternetNetwork()) }
+                _ui.update {
+                    it.copy(
+                        settings = settings,
+                        connected = settings.paired && hasInternetNetwork(),
+                        nightModeOverride = settings.nightModeOverride
+                    )
+                }
                 if (!settings.paired) startPairing()
             }
         }
         viewModelScope.launch {
             while (true) {
-                _ui.update { it.copy(quietHours = NightModePolicy.isQuietHours()) }
+                val quietHours = NightModePolicy.isQuietHours()
+                if (!quietHours && preferences.current().nightModeOverride) {
+                    preferences.setNightModeOverride(false)
+                    heartbeatRepository.send(playbackState = if (_ui.value.inCall) "CALLING" else "IDLE")
+                }
+                _ui.update { it.copy(quietHours = quietHours) }
                 delay(15_000)
             }
         }
@@ -408,7 +420,7 @@ fun AmahTheme(content: @Composable () -> Unit) {
 fun TabletApp(viewModel: TabletViewModel) {
     val ui by viewModel.ui.collectAsState()
     val incomingCallId = ui.incomingCallId
-    val blackout = ui.quietHours && ui.settings?.paired == true && !ui.inCall && incomingCallId == null
+    val blackout = ui.quietHours && !ui.nightModeOverride && ui.settings?.paired == true && !ui.inCall && incomingCallId == null
     val view = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(blackout) {
         val activity = view.context as? Activity
