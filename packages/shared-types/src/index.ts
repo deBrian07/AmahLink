@@ -17,7 +17,8 @@ export type CommandType =
   | "REFRESH_STATUS"
   | "START_CALL"
   | "END_CALL"
-  | "SET_NIGHT_MODE_OVERRIDE";
+  | "SET_NIGHT_MODE_OVERRIDE"
+  | "SET_NIGHT_MODE_SCHEDULE";
 export type CommandStatus = "PENDING" | "ACKNOWLEDGED" | "RUNNING" | "COMPLETED" | "FAILED" | "EXPIRED";
 export type CallStatus = "CREATED" | "RINGING" | "CONNECTING" | "ACTIVE" | "ENDED" | "MISSED" | "FAILED";
 export type ScheduleType = "ONE_TIME" | "DAILY" | "WEEKLY";

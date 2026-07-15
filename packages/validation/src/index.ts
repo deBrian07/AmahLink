@@ -17,7 +17,8 @@ export const commandTypeSchema = z.enum([
   "REFRESH_STATUS",
   "START_CALL",
   "END_CALL",
-  "SET_NIGHT_MODE_OVERRIDE"
+  "SET_NIGHT_MODE_OVERRIDE",
+  "SET_NIGHT_MODE_SCHEDULE"
 ]);
 export const repeatModeSchema = z.enum(["NONE", "ONE", "ALL"]);
 
@@ -63,7 +64,9 @@ export const heartbeatSchema = z.object({
   failedDownloadCount: z.number().int().nonnegative(),
   presenceState: z.enum(["UNKNOWN", "IN_BED", "AWAY"]).optional(),
   nightModeActive: z.boolean().optional(),
-  nightModeOverride: z.boolean().optional()
+  nightModeOverride: z.boolean().optional(),
+  nightModeStartMinutes: z.number().int().min(0).max(1439).optional(),
+  nightModeEndMinutes: z.number().int().min(0).max(1439).optional()
 });
 
 export const presenceSchema = z.object({
@@ -163,6 +166,17 @@ export const createCommandSchema = z.object({
       path: ["payload", "enabled"],
       message: "Night-mode override requires a boolean enabled value"
     });
+  }
+  if (value.type === "SET_NIGHT_MODE_SCHEDULE") {
+    const start = value.payload.startMinutes;
+    const end = value.payload.endMinutes;
+    if (!Number.isInteger(start) || !Number.isInteger(end) || Number(start) < 0 || Number(start) > 1439 || Number(end) < 0 || Number(end) > 1439 || start === end) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["payload"],
+        message: "Night-mode schedule requires different startMinutes and endMinutes values between 0 and 1439"
+      });
+    }
   }
 });
 

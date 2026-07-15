@@ -108,6 +108,8 @@ export function DashboardClient({
                 playlists={playlists}
                 nightModeActive={device?.nightModeActive ?? false}
                 nightModeOverride={device?.nightModeOverride ?? false}
+                nightModeStartMinutes={device?.nightModeStartMinutes ?? 1200}
+                nightModeEndMinutes={device?.nightModeEndMinutes ?? 525}
                 onStartCall={() => setCalling(true)}
               />
               <CallPanel deviceId={device?.id ?? null} active={calling} onClose={closeCall} />

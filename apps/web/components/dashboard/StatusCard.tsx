@@ -55,7 +55,7 @@ export function StatusCard({ device }: { device: DeviceWithState | null }) {
         {device.nightModeActive ? <Moon size={20} /> : <Sun size={20} />}
         <div>
           <p className="font-semibold">{device.nightModeActive ? "Night screen is on" : device.nightModeOverride ? "Night screen temporarily off" : "Night screen scheduled"}</p>
-          <p className="text-sm opacity-75">{device.nightModeActive ? "Display is black; calls, Wi-Fi, schedules, and sync stay active." : device.nightModeOverride ? "The normal nurse buttons are visible until 08:45 or until you turn night screen back on." : "Every day from 20:00 to 08:45 Taipei time."}</p>
+          <p className="text-sm opacity-75">{device.nightModeActive ? "Display is black; calls, Wi-Fi, schedules, and sync stay active." : device.nightModeOverride ? `The nurse buttons are visible until ${formatTime(device.nightModeEndMinutes)} or until you resume night screen.` : `Every day from ${formatTime(device.nightModeStartMinutes)} to ${formatTime(device.nightModeEndMinutes)} Taipei time.`}</p>
         </div>
       </div>
 
@@ -75,6 +75,11 @@ export function StatusCard({ device }: { device: DeviceWithState | null }) {
       </details>
     </section>
   );
+}
+
+function formatTime(minutes: number) {
+  const normalized = Math.max(0, Math.min(1439, minutes));
+  return `${String(Math.floor(normalized / 60)).padStart(2, "0")}:${String(normalized % 60).padStart(2, "0")}`;
 }
 
 function Summary({ label, value, danger = false }: { label: string; value: string; danger?: boolean }) {

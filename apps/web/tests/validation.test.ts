@@ -83,6 +83,8 @@ describe("request validation", () => {
     expect(commandTypeSchema.parse("SET_NIGHT_MODE_OVERRIDE")).toBe("SET_NIGHT_MODE_OVERRIDE");
     expect(createCommandSchema.parse({ type: "SET_NIGHT_MODE_OVERRIDE", payload: { enabled: true } }).payload.enabled).toBe(true);
     expect(() => createCommandSchema.parse({ type: "SET_NIGHT_MODE_OVERRIDE", payload: {} })).toThrow();
+    expect(createCommandSchema.parse({ type: "SET_NIGHT_MODE_SCHEDULE", payload: { startMinutes: 1200, endMinutes: 525 } }).payload.startMinutes).toBe(1200);
+    expect(() => createCommandSchema.parse({ type: "SET_NIGHT_MODE_SCHEDULE", payload: { startMinutes: 1200, endMinutes: 1200 } })).toThrow();
   });
 
   it("rejects oversized video uploads", () => {

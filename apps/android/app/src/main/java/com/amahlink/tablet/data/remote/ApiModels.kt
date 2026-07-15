@@ -25,7 +25,9 @@ data class HeartbeatRequest(
     val failedDownloadCount: Int,
     val presenceState: String,
     val nightModeActive: Boolean,
-    val nightModeOverride: Boolean
+    val nightModeOverride: Boolean,
+    val nightModeStartMinutes: Int,
+    val nightModeEndMinutes: Int
 )
 
 data class PresenceRequest(val presenceState: String)

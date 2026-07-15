@@ -27,6 +27,8 @@ export async function POST(request: Request) {
         failedDownloadCount: body.failedDownloadCount,
         ...(body.nightModeActive !== undefined ? { nightModeActive: body.nightModeActive } : {}),
         ...(body.nightModeOverride !== undefined ? { nightModeOverride: body.nightModeOverride } : {}),
+        ...(body.nightModeStartMinutes !== undefined ? { nightModeStartMinutes: body.nightModeStartMinutes } : {}),
+        ...(body.nightModeEndMinutes !== undefined ? { nightModeEndMinutes: body.nightModeEndMinutes } : {}),
         ...(body.presenceState
           ? {
               presenceState: body.presenceState,

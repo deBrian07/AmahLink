@@ -60,7 +60,7 @@ Before disconnecting USB:
 
 ## Overnight Display
 
-From 20:00 until 08:45 in `Asia/Taipei`, AmahLink shows a completely black, touch-blocking screen and sets app-window brightness to minimum. It intentionally keeps the Android activity, CPU scheduling, Wi-Fi lock, local alarms, and pairing state active. At 08:45 the normal two-button screen returns without an unlock step. The dashboard shows whether the night screen is active and provides a **Wake tablet** control. That control temporarily restores the two nurse buttons; it becomes **Resume night screen** until 08:45, when the override automatically clears.
+By default, from 20:00 until 08:45 in `Asia/Taipei`, AmahLink shows a completely black, touch-blocking screen and sets app-window brightness to minimum. It intentionally keeps the Android activity, CPU scheduling, Wi-Fi lock, local alarms, and pairing state active. The dashboard can change both times. The tablet persists the schedule locally, so it remains active without Railway. At the configured end time the normal two-button screen returns without an unlock step. The dashboard always provides a **Wake tablet** control. That control temporarily restores the two nurse buttons; it becomes **Resume night screen** until the configured end time, when the override automatically clears.
 
 Incoming calls override the black screen so the automatic-answer workflow still works. This implementation does not call Android's screen lock or power-off APIs because an unattended third-party app cannot reliably wake and unlock every Xiaomi firmware version afterward.
 

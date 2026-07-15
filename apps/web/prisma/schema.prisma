@@ -58,6 +58,7 @@ enum CommandType {
   START_CALL
   END_CALL
   SET_NIGHT_MODE_OVERRIDE
+  SET_NIGHT_MODE_SCHEDULE
 }
 
 enum CommandStatus {
@@ -146,6 +147,8 @@ model Device {
   presenceUpdatedAt        DateTime?
   nightModeActive          Boolean       @default(false)
   nightModeOverride        Boolean       @default(false)
+  nightModeStartMinutes    Int           @default(1200)
+  nightModeEndMinutes      Int           @default(525)
   currentVolume            Float         @default(0.8)
   cameraAvailable          Boolean       @default(false)
   microphoneAvailable      Boolean       @default(false)

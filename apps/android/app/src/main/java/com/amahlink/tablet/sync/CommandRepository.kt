@@ -45,6 +45,14 @@ class CommandRepository @Inject constructor(
                         preferences.setNightModeOverride(enabled)
                         heartbeatRepository.send()
                     }
+                    "SET_NIGHT_MODE_SCHEDULE" -> {
+                        val startMinutes = (command.payloadJson["startMinutes"] as? Number)?.toInt()
+                            ?: error("Night-mode schedule requires startMinutes")
+                        val endMinutes = (command.payloadJson["endMinutes"] as? Number)?.toInt()
+                            ?: error("Night-mode schedule requires endMinutes")
+                        preferences.setNightModeSchedule(startMinutes, endMinutes)
+                        heartbeatRepository.send()
+                    }
                 }
                 api.completeCommand(auth, command.id)
                 dao.markCommand(ProcessedCommandEntity(command.id, System.currentTimeMillis(), "COMPLETED"))

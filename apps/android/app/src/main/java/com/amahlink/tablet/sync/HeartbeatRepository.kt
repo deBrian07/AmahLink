@@ -57,8 +57,13 @@ class HeartbeatRepository @Inject constructor(
             pendingDownloadCount = media.count { it.downloadState in listOf("PENDING", "DOWNLOADING", "VERIFYING") },
             failedDownloadCount = media.count { it.downloadState == "FAILED" },
             presenceState = settings.presenceState,
-            nightModeActive = NightModePolicy.isQuietHours() && !settings.nightModeOverride,
-            nightModeOverride = settings.nightModeOverride
+            nightModeActive = NightModePolicy.isQuietHours(
+                startMinutes = settings.nightModeStartMinutes,
+                endMinutes = settings.nightModeEndMinutes
+            ) && !settings.nightModeOverride,
+            nightModeOverride = settings.nightModeOverride,
+            nightModeStartMinutes = settings.nightModeStartMinutes,
+            nightModeEndMinutes = settings.nightModeEndMinutes
         )
         ApiFactory.create(settings.serverUrl).heartbeat("Bearer $token", request)
     }

@@ -24,7 +24,9 @@ data class AppSettings(
     val pairingCode: String?,
     val pendingDeviceToken: String?,
     val presenceState: String,
-    val nightModeOverride: Boolean
+    val nightModeOverride: Boolean,
+    val nightModeStartMinutes: Int,
+    val nightModeEndMinutes: Int
 ) {
     val paired: Boolean get() = !deviceId.isNullOrBlank() && !deviceToken.isNullOrBlank()
 }
@@ -42,6 +44,8 @@ class Preferences(private val context: Context) {
         val pendingDeviceToken = stringPreferencesKey("pending_device_token")
         val presenceState = stringPreferencesKey("presence_state")
         val nightModeOverride = booleanPreferencesKey("night_mode_override")
+        val nightModeStartMinutes = intPreferencesKey("night_mode_start_minutes")
+        val nightModeEndMinutes = intPreferencesKey("night_mode_end_minutes")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -56,7 +60,9 @@ class Preferences(private val context: Context) {
             pairingCode = prefs[Keys.pairingCode],
             pendingDeviceToken = prefs[Keys.pendingDeviceToken],
             presenceState = prefs[Keys.presenceState] ?: "UNKNOWN",
-            nightModeOverride = prefs[Keys.nightModeOverride] ?: false
+            nightModeOverride = prefs[Keys.nightModeOverride] ?: false,
+            nightModeStartMinutes = prefs[Keys.nightModeStartMinutes] ?: 20 * 60,
+            nightModeEndMinutes = prefs[Keys.nightModeEndMinutes] ?: 8 * 60 + 45
         )
     }
 
@@ -97,6 +103,14 @@ class Preferences(private val context: Context) {
 
     suspend fun setNightModeOverride(enabled: Boolean) {
         context.dataStore.edit { it[Keys.nightModeOverride] = enabled }
+    }
+
+    suspend fun setNightModeSchedule(startMinutes: Int, endMinutes: Int) {
+        require(startMinutes in 0..1439 && endMinutes in 0..1439 && startMinutes != endMinutes)
+        context.dataStore.edit {
+            it[Keys.nightModeStartMinutes] = startMinutes
+            it[Keys.nightModeEndMinutes] = endMinutes
+        }
     }
 
     suspend fun unpair() {

@@ -31,6 +31,13 @@ class DomainLogicTest {
             NightModePolicy.nextBoundary(Instant.parse("2026-07-13T22:00:00Z"))
         )
     }
+
+    @Test
+    fun nightModeSupportsDashboardSchedule() {
+        assertTrue(NightModePolicy.isQuietHours(Instant.parse("2026-07-14T02:30:00Z"), 10 * 60, 11 * 60))
+        assertFalse(NightModePolicy.isQuietHours(Instant.parse("2026-07-14T03:30:00Z"), 10 * 60, 11 * 60))
+        assertTrue(NightModePolicy.isQuietHours(Instant.parse("2026-07-13T15:00:00Z"), 22 * 60, 7 * 60))
+    }
     @Test
     fun manifestPlannerSkipsReadyMatchingFiles() {
         val remote = listOf(RemoteMediaVersion("v1", "abc", 10))

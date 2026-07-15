@@ -7,17 +7,33 @@ import java.time.ZonedDateTime
 
 object NightModePolicy {
     val zone: ZoneId = ZoneId.of("Asia/Taipei")
-    val startsAt: LocalTime = LocalTime.of(20, 0)
-    val endsAt: LocalTime = LocalTime.of(8, 45)
+    const val defaultStartMinutes: Int = 20 * 60
+    const val defaultEndMinutes: Int = 8 * 60 + 45
 
-    fun isQuietHours(instant: Instant = Instant.now()): Boolean {
+    fun isQuietHours(
+        instant: Instant = Instant.now(),
+        startMinutes: Int = defaultStartMinutes,
+        endMinutes: Int = defaultEndMinutes
+    ): Boolean {
         val time = instant.atZone(zone).toLocalTime()
-        return !time.isBefore(startsAt) || time.isBefore(endsAt)
+        val startsAt = minutesToTime(startMinutes)
+        val endsAt = minutesToTime(endMinutes)
+        return if (startsAt < endsAt) {
+            !time.isBefore(startsAt) && time.isBefore(endsAt)
+        } else {
+            !time.isBefore(startsAt) || time.isBefore(endsAt)
+        }
     }
 
-    fun nextBoundary(instant: Instant = Instant.now()): Instant {
+    fun nextBoundary(
+        instant: Instant = Instant.now(),
+        startMinutes: Int = defaultStartMinutes,
+        endMinutes: Int = defaultEndMinutes
+    ): Instant {
         val now = instant.atZone(zone)
         val date = now.toLocalDate()
+        val startsAt = minutesToTime(startMinutes)
+        val endsAt = minutesToTime(endMinutes)
         val candidates = listOf(
             ZonedDateTime.of(date, startsAt, zone),
             ZonedDateTime.of(date, endsAt, zone),
@@ -29,5 +45,10 @@ object NightModePolicy {
             .filter { it.isAfter(instant) }
             .minOrNull()
             ?: error("No future night-mode boundary found")
+    }
+
+    private fun minutesToTime(minutes: Int): LocalTime {
+        require(minutes in 0..1439)
+        return LocalTime.of(minutes / 60, minutes % 60)
     }
 }

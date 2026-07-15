@@ -238,8 +238,12 @@ class TabletViewModel @Inject constructor(
         }
         viewModelScope.launch {
             while (true) {
-                val quietHours = NightModePolicy.isQuietHours()
-                if (!quietHours && preferences.current().nightModeOverride) {
+                val settings = preferences.current()
+                val quietHours = NightModePolicy.isQuietHours(
+                    startMinutes = settings.nightModeStartMinutes,
+                    endMinutes = settings.nightModeEndMinutes
+                )
+                if (!quietHours && settings.nightModeOverride) {
                     preferences.setNightModeOverride(false)
                     heartbeatRepository.send(playbackState = if (_ui.value.inCall) "CALLING" else "IDLE")
                 }
