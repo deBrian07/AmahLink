@@ -48,6 +48,15 @@ scripts/verify-redmi.sh
 
 The provisioning script stops with an error unless the release package is running in the foreground and is confirmed as device owner. A debug APK cannot update the release app because its package ID and signature differ.
 
+If HyperOS blocks `adb install` behind a Xiaomi-account requirement, copy the verified release APK to the tablet, open it from **Downloads**, approve the ordinary Android package installer, then run:
+
+```bash
+AMAHLINK_PREINSTALLED=1 scripts/provision-redmi.sh releases/AmahLink-v1.0.0.apk
+scripts/verify-redmi.sh
+```
+
+The script still rejects a debuggable build, configures device-owner kiosk mode, enables system-brightness control, and runs the same foreground checks.
+
 ## Redmi And Hospital Wi-Fi Settings
 
 Before disconnecting USB:
@@ -57,6 +66,8 @@ Before disconnecting USB:
 3. Save the hospital Wi-Fi with auto-connect enabled. For that network, use the tablet device MAC instead of a randomized MAC if hospital IT can allowlist it.
 4. Ask hospital IT to exempt the tablet MAC from the captive portal or issue a long-lived managed-device login. Do not depend on browser form automation: portal pages, credentials, consent prompts, and certificates can change, and Android deliberately isolates captive-portal sign-in.
 5. Confirm hardware volume keys still adjust call and media volume while AmahLink is in kiosk mode.
+
+The dashboard's volume and brightness sliders control Android system settings. Its optional daily volume window also runs offline and restores the prior volume at the end of the configured period. Test immediate volume, immediate brightness, scheduled volume entry, and scheduled volume restoration before handoff.
 
 ## Overnight Display
 
@@ -77,7 +88,8 @@ Run these tests on the actual Redmi, not only the emulator:
 7. Reboot while plugged in. Do not touch the screen. Confirm AmahLink opens in kiosk mode, remains paired, reconnects, and resumes heartbeat.
 8. Leave it running and charging for at least 48 hours. Check Railway status several times and complete at least one call each day.
 9. Temporarily change the emulator/device clock around 20:00 and 08:45, or run a final overnight test, and verify the black screen enters and exits without unlocking.
-10. Run `scripts/verify-redmi.sh` once more immediately before handoff.
+10. From the dashboard, change system volume and brightness and confirm both on the Redmi. Enable a short daily volume window and confirm it applies and restores the prior volume.
+11. Run `scripts/verify-redmi.sh` once more immediately before handoff.
 
 Any failure blocks hospital deployment. Save Android `logcat`, Railway logs, exact steps, and timestamps, fix the cause, and restart the complete checklist.
 

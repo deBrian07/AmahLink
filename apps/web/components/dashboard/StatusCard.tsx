@@ -1,5 +1,5 @@
 import type { Device, DeviceMediaState, MediaAsset, MediaVersion } from "@prisma/client";
-import { Battery, BedDouble, CheckCircle2, ChevronDown, CircleAlert, DoorOpen, HardDrive, Moon, PlugZap, Sun, Tablet, Wifi } from "lucide-react";
+import { Battery, BedDouble, CheckCircle2, ChevronDown, CircleAlert, DoorOpen, HardDrive, Moon, PlugZap, Sun, Tablet, Volume2, Wifi } from "lucide-react";
 import { formatBytes, onlineState, relativeTime } from "@/lib/device-status";
 
 export type DeviceWithState = Device & {
@@ -71,6 +71,8 @@ export function StatusCard({ device }: { device: DeviceWithState | null }) {
           <Metric icon={<PlugZap size={18} />} label="Charging" value={device.isCharging ? "Yes" : "No"} />
           <Metric icon={<HardDrive size={18} />} label="Storage remaining" value={`${formatBytes(device.availableStorageBytes)} / ${formatBytes(device.totalStorageBytes)}`} />
           <Metric icon={<Tablet size={18} />} label="App version" value={device.appVersion ?? "Unknown"} />
+          <Metric icon={<Volume2 size={18} />} label="System volume" value={`${Math.round(device.currentVolume * 100)}%`} />
+          <Metric icon={<Sun size={18} />} label="Screen brightness" value={`${Math.round(device.screenBrightness * 100)}%`} />
         </div>
       </details>
     </section>

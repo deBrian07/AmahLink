@@ -13,12 +13,14 @@ export const commandTypeSchema = z.enum([
   "RESUME",
   "STOP",
   "SET_VOLUME",
+  "SET_BRIGHTNESS",
   "SYNC_NOW",
   "REFRESH_STATUS",
   "START_CALL",
   "END_CALL",
   "SET_NIGHT_MODE_OVERRIDE",
-  "SET_NIGHT_MODE_SCHEDULE"
+  "SET_NIGHT_MODE_SCHEDULE",
+  "SET_VOLUME_SCHEDULE"
 ]);
 export const repeatModeSchema = z.enum(["NONE", "ONE", "ALL"]);
 
@@ -57,6 +59,12 @@ export const heartbeatSchema = z.object({
   currentMediaId: uuidSchema.nullish().default(null),
   playbackState: z.enum(["IDLE", "PLAYING", "PAUSED", "CALLING", "ERROR"]),
   currentVolume: z.number().min(0).max(1),
+  screenBrightness: z.number().min(0).max(1).optional(),
+  volumeScheduleEnabled: z.boolean().optional(),
+  volumeScheduleStartMinutes: z.number().int().min(0).max(1439).optional(),
+  volumeScheduleEndMinutes: z.number().int().min(0).max(1439).optional(),
+  volumeScheduleLevel: z.number().min(0).max(1).optional(),
+  volumeScheduleActive: z.boolean().optional(),
   cameraAvailable: z.boolean(),
   microphoneAvailable: z.boolean(),
   lastSuccessfulSync: z.string().datetime().nullish().default(null),
@@ -160,6 +168,26 @@ export const createCommandSchema = z.object({
   payload: z.record(z.string(), z.unknown()).default({}),
   expiresInSeconds: z.number().int().min(5).max(86400).default(300)
 }).superRefine((value, context) => {
+  if (value.type === "SET_VOLUME") {
+    const volume = value.payload.volume;
+    if (typeof volume !== "number" || !Number.isFinite(volume) || volume < 0 || volume > 1) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["payload", "volume"],
+        message: "Volume requires a number between 0 and 1"
+      });
+    }
+  }
+  if (value.type === "SET_BRIGHTNESS") {
+    const brightness = value.payload.brightness;
+    if (typeof brightness !== "number" || !Number.isFinite(brightness) || brightness < 0.05 || brightness > 1) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["payload", "brightness"],
+        message: "Brightness requires a number between 0.05 and 1"
+      });
+    }
+  }
   if (value.type === "SET_NIGHT_MODE_OVERRIDE" && typeof value.payload.enabled !== "boolean") {
     context.addIssue({
       code: z.ZodIssueCode.custom,
@@ -175,6 +203,19 @@ export const createCommandSchema = z.object({
         code: z.ZodIssueCode.custom,
         path: ["payload"],
         message: "Night-mode schedule requires different startMinutes and endMinutes values between 0 and 1439"
+      });
+    }
+  }
+  if (value.type === "SET_VOLUME_SCHEDULE") {
+    const enabled = value.payload.enabled;
+    const start = value.payload.startMinutes;
+    const end = value.payload.endMinutes;
+    const volume = value.payload.volume;
+    if (typeof enabled !== "boolean" || !Number.isInteger(start) || !Number.isInteger(end) || Number(start) < 0 || Number(start) > 1439 || Number(end) < 0 || Number(end) > 1439 || start === end || typeof volume !== "number" || !Number.isFinite(volume) || volume < 0 || volume > 1) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["payload"],
+        message: "Volume schedule requires enabled, different daily start/end minutes, and volume between 0 and 1"
       });
     }
   }

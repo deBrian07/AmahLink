@@ -88,6 +88,10 @@ Dashboard mutations require the session cookie and `x-csrf-token` matching the r
 
 `SET_NIGHT_MODE_SCHEDULE` uses `{ "startMinutes": 1200, "endMinutes": 525 }`, where values are minutes after midnight in `Asia/Taipei`. The tablet persists the schedule locally and applies it while offline.
 
+`SET_VOLUME` uses `{ "volume": 0.7 }`. `SET_BRIGHTNESS` uses `{ "brightness": 0.7 }`; brightness is limited to 5-100% to prevent an accidental black screen. Both values are normalized from `0` to `1` and change Android system settings, not only the app window.
+
+`SET_VOLUME_SCHEDULE` uses `{ "enabled": true, "startMinutes": 525, "endMinutes": 1200, "volume": 0.65 }`. The tablet applies this daily Taipei-time call/audio volume locally and restores the previous system volume when the window ends.
+
 ## Calls
 
 - `POST /api/calls`

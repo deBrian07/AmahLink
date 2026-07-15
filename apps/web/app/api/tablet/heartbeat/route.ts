@@ -20,6 +20,7 @@ export async function POST(request: Request) {
         currentMediaId: body.currentMediaId,
         playbackState: body.playbackState,
         currentVolume: body.currentVolume,
+        ...(body.screenBrightness !== undefined ? { screenBrightness: body.screenBrightness } : {}),
         cameraAvailable: body.cameraAvailable,
         microphoneAvailable: body.microphoneAvailable,
         lastSuccessfulSyncAt: body.lastSuccessfulSync ? new Date(body.lastSuccessfulSync) : null,
@@ -29,6 +30,11 @@ export async function POST(request: Request) {
         ...(body.nightModeOverride !== undefined ? { nightModeOverride: body.nightModeOverride } : {}),
         ...(body.nightModeStartMinutes !== undefined ? { nightModeStartMinutes: body.nightModeStartMinutes } : {}),
         ...(body.nightModeEndMinutes !== undefined ? { nightModeEndMinutes: body.nightModeEndMinutes } : {}),
+        ...(body.volumeScheduleEnabled !== undefined ? { volumeScheduleEnabled: body.volumeScheduleEnabled } : {}),
+        ...(body.volumeScheduleStartMinutes !== undefined ? { volumeScheduleStartMinutes: body.volumeScheduleStartMinutes } : {}),
+        ...(body.volumeScheduleEndMinutes !== undefined ? { volumeScheduleEndMinutes: body.volumeScheduleEndMinutes } : {}),
+        ...(body.volumeScheduleLevel !== undefined ? { volumeScheduleLevel: body.volumeScheduleLevel } : {}),
+        ...(body.volumeScheduleActive !== undefined ? { volumeScheduleActive: body.volumeScheduleActive } : {}),
         ...(body.presenceState
           ? {
               presenceState: body.presenceState,

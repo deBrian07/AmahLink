@@ -13,12 +13,14 @@ export type CommandType =
   | "RESUME"
   | "STOP"
   | "SET_VOLUME"
+  | "SET_BRIGHTNESS"
   | "SYNC_NOW"
   | "REFRESH_STATUS"
   | "START_CALL"
   | "END_CALL"
   | "SET_NIGHT_MODE_OVERRIDE"
-  | "SET_NIGHT_MODE_SCHEDULE";
+  | "SET_NIGHT_MODE_SCHEDULE"
+  | "SET_VOLUME_SCHEDULE";
 export type CommandStatus = "PENDING" | "ACKNOWLEDGED" | "RUNNING" | "COMPLETED" | "FAILED" | "EXPIRED";
 export type CallStatus = "CREATED" | "RINGING" | "CONNECTING" | "ACTIVE" | "ENDED" | "MISSED" | "FAILED";
 export type ScheduleType = "ONE_TIME" | "DAILY" | "WEEKLY";
@@ -35,6 +37,12 @@ export interface DeviceStatusSnapshot {
   currentMediaId: string | null;
   playbackState: PlaybackState;
   currentVolume: number;
+  screenBrightness: number;
+  volumeScheduleEnabled: boolean;
+  volumeScheduleStartMinutes: number;
+  volumeScheduleEndMinutes: number;
+  volumeScheduleLevel: number;
+  volumeScheduleActive: boolean;
   cameraAvailable: boolean;
   microphoneAvailable: boolean;
   lastSuccessfulSync: string | null;

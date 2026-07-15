@@ -1,7 +1,7 @@
 "use client";
 
 import type { MediaAsset, Playlist } from "@prisma/client";
-import { Moon, Pause, Phone, Play, RefreshCw, RotateCcw, Square, Sun } from "lucide-react";
+import { Moon, Pause, Phone, Play, RefreshCw, RotateCcw, Square, Sun, Volume2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "./api";
 
@@ -13,6 +13,13 @@ export function CommandPanel({
   nightModeOverride,
   nightModeStartMinutes,
   nightModeEndMinutes,
+  currentVolume,
+  screenBrightness,
+  volumeScheduleEnabled,
+  volumeScheduleStartMinutes,
+  volumeScheduleEndMinutes,
+  volumeScheduleLevel,
+  volumeScheduleActive,
   onStartCall
 }: {
   deviceId: string | null;
@@ -22,6 +29,13 @@ export function CommandPanel({
   nightModeOverride: boolean;
   nightModeStartMinutes: number;
   nightModeEndMinutes: number;
+  currentVolume: number;
+  screenBrightness: number;
+  volumeScheduleEnabled: boolean;
+  volumeScheduleStartMinutes: number;
+  volumeScheduleEndMinutes: number;
+  volumeScheduleLevel: number;
+  volumeScheduleActive: boolean;
   onStartCall: () => void;
 }) {
   const choices = useMemo(() => [
@@ -33,6 +47,12 @@ export function CommandPanel({
   const [pendingOverride, setPendingOverride] = useState<boolean | null>(null);
   const [nightStart, setNightStart] = useState(minutesToInput(nightModeStartMinutes));
   const [nightEnd, setNightEnd] = useState(minutesToInput(nightModeEndMinutes));
+  const [volume, setVolume] = useState(Math.round(currentVolume * 100));
+  const [brightness, setBrightness] = useState(Math.round(screenBrightness * 100));
+  const [scheduledVolumeEnabled, setScheduledVolumeEnabled] = useState(volumeScheduleEnabled);
+  const [scheduledVolumeStart, setScheduledVolumeStart] = useState(minutesToInput(volumeScheduleStartMinutes));
+  const [scheduledVolumeEnd, setScheduledVolumeEnd] = useState(minutesToInput(volumeScheduleEndMinutes));
+  const [scheduledVolume, setScheduledVolume] = useState(Math.round(volumeScheduleLevel * 100));
   const effectiveOverride = pendingOverride ?? nightModeOverride;
 
   useEffect(() => {
@@ -43,6 +63,15 @@ export function CommandPanel({
     setNightStart(minutesToInput(nightModeStartMinutes));
     setNightEnd(minutesToInput(nightModeEndMinutes));
   }, [nightModeStartMinutes, nightModeEndMinutes]);
+
+  useEffect(() => setVolume(Math.round(currentVolume * 100)), [currentVolume]);
+  useEffect(() => setBrightness(Math.round(screenBrightness * 100)), [screenBrightness]);
+  useEffect(() => {
+    setScheduledVolumeEnabled(volumeScheduleEnabled);
+    setScheduledVolumeStart(minutesToInput(volumeScheduleStartMinutes));
+    setScheduledVolumeEnd(minutesToInput(volumeScheduleEndMinutes));
+    setScheduledVolume(Math.round(volumeScheduleLevel * 100));
+  }, [volumeScheduleEnabled, volumeScheduleStartMinutes, volumeScheduleEndMinutes, volumeScheduleLevel]);
 
   async function command(type: string, payload: Record<string, unknown> = {}) {
     if (!deviceId) {
@@ -77,6 +106,21 @@ export function CommandPanel({
       return;
     }
     await command("SET_NIGHT_MODE_SCHEDULE", { startMinutes, endMinutes });
+  }
+
+  async function saveVolumeSchedule() {
+    const startMinutes = inputToMinutes(scheduledVolumeStart);
+    const endMinutes = inputToMinutes(scheduledVolumeEnd);
+    if (startMinutes === endMinutes) {
+      setMessage("Daily volume start and end times must be different.");
+      return;
+    }
+    await command("SET_VOLUME_SCHEDULE", {
+      enabled: scheduledVolumeEnabled,
+      startMinutes,
+      endMinutes,
+      volume: scheduledVolume / 100
+    });
   }
 
   function playSelected() {
@@ -126,6 +170,55 @@ export function CommandPanel({
       </div>
 
       <div className="mt-4 rounded-md border border-[#dbe4dc] bg-[#f8faf8] p-4">
+        <p className="text-sm font-semibold">Tablet controls</p>
+        <p className="mt-1 text-xs text-[#66736b]">Changes the tablet itself, including calls and media.</p>
+        <div className="mt-3 grid gap-4">
+          <SystemSlider
+            icon={<Volume2 size={19} />}
+            label="Volume"
+            value={volume}
+            minimum={0}
+            onChange={setVolume}
+            onApply={() => void command("SET_VOLUME", { volume: volume / 100 })}
+            disabled={!deviceId}
+          />
+          <SystemSlider
+            icon={<Sun size={19} />}
+            label="Brightness"
+            value={brightness}
+            minimum={5}
+            onChange={setBrightness}
+            onApply={() => void command("SET_BRIGHTNESS", { brightness: brightness / 100 })}
+            disabled={!deviceId}
+          />
+        </div>
+        <details className="group mt-3 border-t border-[#dbe4dc] pt-3">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between text-sm font-semibold">
+            Daily volume schedule
+            <span className="text-xs font-medium text-[#66736b]">{volumeScheduleActive ? "Active now" : volumeScheduleEnabled ? "Enabled" : "Off"}</span>
+          </summary>
+          <div className="mt-3 grid gap-3">
+            <label className="flex min-h-10 items-center gap-3 text-sm font-semibold">
+              <input type="checkbox" checked={scheduledVolumeEnabled} onChange={(event) => setScheduledVolumeEnabled(event.target.checked)} className="h-5 w-5 accent-[#256a5b]" />
+              Use a set volume each day
+            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1 text-xs font-semibold text-[#4e5d54]">
+                From
+                <input type="time" value={scheduledVolumeStart} onChange={(event) => setScheduledVolumeStart(event.target.value)} className="min-h-11 rounded-md border border-[#cfd9d1] bg-white px-3 text-base text-[#1c241f]" />
+              </label>
+              <label className="grid gap-1 text-xs font-semibold text-[#4e5d54]">
+                Until
+                <input type="time" value={scheduledVolumeEnd} onChange={(event) => setScheduledVolumeEnd(event.target.value)} className="min-h-11 rounded-md border border-[#cfd9d1] bg-white px-3 text-base text-[#1c241f]" />
+              </label>
+            </div>
+            <SystemSlider icon={<Volume2 size={19} />} label="Volume" value={scheduledVolume} minimum={0} onChange={setScheduledVolume} onApply={() => void saveVolumeSchedule()} disabled={!deviceId} applyLabel="Save" />
+            <p className="text-xs text-[#66736b]">Applies to calls and audio. The previous volume returns when this time ends.</p>
+          </div>
+        </details>
+      </div>
+
+      <div className="mt-4 rounded-md border border-[#dbe4dc] bg-[#f8faf8] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-sm font-semibold">Night screen schedule</p>
@@ -147,6 +240,40 @@ export function CommandPanel({
       </div>
       {message ? <p role="status" className="mt-4 rounded-md bg-[#f3f7f3] px-3 py-2 text-sm">{message}</p> : null}
     </section>
+  );
+}
+
+function SystemSlider({ icon, label, value, minimum, onChange, onApply, disabled, applyLabel = "Apply" }: {
+  icon: React.ReactNode;
+  label: string;
+  value: number;
+  minimum: number;
+  onChange: (value: number) => void;
+  onApply: () => void;
+  disabled: boolean;
+  applyLabel?: string;
+}) {
+  return (
+    <div className="grid gap-2 sm:grid-cols-[7.5rem_1fr_3.5rem_auto] sm:items-center">
+      <label htmlFor={`system-${label.toLowerCase()}`} className="flex items-center gap-2 text-sm font-semibold">
+        {icon} {label}
+      </label>
+      <input
+        id={`system-${label.toLowerCase()}`}
+        type="range"
+        min={minimum}
+        max={100}
+        step={1}
+        value={value}
+        onChange={(event) => onChange(Number(event.target.value))}
+        disabled={disabled}
+        className="h-10 w-full accent-[#256a5b] disabled:opacity-40"
+      />
+      <output className="text-sm font-semibold tabular-nums">{value}%</output>
+      <button type="button" onClick={onApply} disabled={disabled} className="min-h-10 rounded-md border border-[#256a5b] bg-white px-4 text-sm font-semibold text-[#16493f] disabled:opacity-40">
+        {applyLabel}
+      </button>
+    </div>
   );
 }
 

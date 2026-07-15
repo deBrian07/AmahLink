@@ -1,9 +1,12 @@
 package com.amahlink.tablet
 
+import com.amahlink.tablet.admin.SystemControls
+
 import com.amahlink.tablet.data.local.ScheduleEntity
 import com.amahlink.tablet.domain.LocalMediaVersion
 import com.amahlink.tablet.domain.ManifestPlanner
 import com.amahlink.tablet.domain.NightModePolicy
+import com.amahlink.tablet.domain.DailyWindowPolicy
 import com.amahlink.tablet.domain.PlaybackKind
 import com.amahlink.tablet.domain.PlaybackPriority
 import com.amahlink.tablet.domain.RemoteMediaVersion
@@ -16,6 +19,20 @@ import org.junit.Test
 import java.time.Instant
 
 class DomainLogicTest {
+    @Test
+    fun normalizedSystemControlValuesMapToAndroidIndexes() {
+        assertEquals(0, SystemControls.normalizedIndex(0.0, 15))
+        assertEquals(8, SystemControls.normalizedIndex(0.5, 15))
+        assertEquals(15, SystemControls.normalizedIndex(1.0, 15))
+        assertEquals(15, SystemControls.normalizedIndex(2.0, 15))
+    }
+
+    @Test
+    fun dailyVolumeWindowSupportsDaytimeAndOvernightRanges() {
+        assertTrue(DailyWindowPolicy.isActive(Instant.parse("2026-07-15T02:00:00Z"), 9 * 60, 17 * 60))
+        assertFalse(DailyWindowPolicy.isActive(Instant.parse("2026-07-15T10:00:00Z"), 9 * 60, 17 * 60))
+        assertTrue(DailyWindowPolicy.isActive(Instant.parse("2026-07-15T15:00:00Z"), 20 * 60, 8 * 60))
+    }
     @Test
     fun nightModeUsesTaipeiBoundaries() {
         assertTrue(NightModePolicy.isQuietHours(Instant.parse("2026-07-13T12:00:00Z"))) // 20:00

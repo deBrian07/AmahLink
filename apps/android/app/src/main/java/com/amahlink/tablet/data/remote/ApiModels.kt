@@ -18,6 +18,7 @@ data class HeartbeatRequest(
     val currentMediaId: String?,
     val playbackState: String,
     val currentVolume: Double,
+    val screenBrightness: Double,
     val cameraAvailable: Boolean,
     val microphoneAvailable: Boolean,
     val lastSuccessfulSync: String?,
@@ -27,7 +28,12 @@ data class HeartbeatRequest(
     val nightModeActive: Boolean,
     val nightModeOverride: Boolean,
     val nightModeStartMinutes: Int,
-    val nightModeEndMinutes: Int
+    val nightModeEndMinutes: Int,
+    val volumeScheduleEnabled: Boolean,
+    val volumeScheduleStartMinutes: Int,
+    val volumeScheduleEndMinutes: Int,
+    val volumeScheduleLevel: Double,
+    val volumeScheduleActive: Boolean
 )
 
 data class PresenceRequest(val presenceState: String)

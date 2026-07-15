@@ -5,17 +5,23 @@ import com.amahlink.tablet.data.local.AmahLinkDao
 import com.amahlink.tablet.data.local.ProcessedCommandEntity
 import com.amahlink.tablet.data.remote.ApiFactory
 import com.amahlink.tablet.playback.PlaybackController
+import com.amahlink.tablet.admin.SystemControls
+import com.amahlink.tablet.admin.VolumeScheduleController
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class CommandRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val preferences: Preferences,
     private val dao: AmahLinkDao,
     private val syncRepository: SyncRepository,
     private val heartbeatRepository: HeartbeatRepository,
     private val playback: PlaybackController,
-    private val diagnostics: Diagnostics
+    private val diagnostics: Diagnostics,
+    private val volumeScheduleController: VolumeScheduleController
 ) {
     suspend fun poll(
         onIncomingCall: suspend (String) -> Unit = {},
@@ -37,6 +43,30 @@ class CommandRepository @Inject constructor(
                     "PAUSE" -> playback.pause()
                     "RESUME" -> playback.resume()
                     "STOP" -> playback.stop()
+                    "SET_VOLUME" -> {
+                        val volume = (command.payloadJson["volume"] as? Number)?.toDouble()
+                            ?: error("Volume command requires volume")
+                        SystemControls.setVolume(context, volume)
+                        heartbeatRepository.send()
+                    }
+                    "SET_BRIGHTNESS" -> {
+                        val brightness = (command.payloadJson["brightness"] as? Number)?.toDouble()
+                            ?: error("Brightness command requires brightness")
+                        SystemControls.setBrightness(context, brightness)
+                        heartbeatRepository.send()
+                    }
+                    "SET_VOLUME_SCHEDULE" -> {
+                        val enabled = command.payloadJson["enabled"] as? Boolean
+                            ?: error("Volume schedule requires enabled")
+                        val startMinutes = (command.payloadJson["startMinutes"] as? Number)?.toInt()
+                            ?: error("Volume schedule requires startMinutes")
+                        val endMinutes = (command.payloadJson["endMinutes"] as? Number)?.toInt()
+                            ?: error("Volume schedule requires endMinutes")
+                        val volume = (command.payloadJson["volume"] as? Number)?.toDouble()
+                            ?: error("Volume schedule requires volume")
+                        volumeScheduleController.configure(enabled, startMinutes, endMinutes, volume)
+                        heartbeatRepository.send()
+                    }
                     "START_CALL" -> (command.payloadJson["callId"] as? String)?.let { onIncomingCall(it) }
                     "END_CALL" -> onEndCall(command.payloadJson["callId"] as? String)
                     "SET_NIGHT_MODE_OVERRIDE" -> {

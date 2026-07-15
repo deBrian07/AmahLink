@@ -27,6 +27,7 @@ OWNER_OUTPUT="$(adb_cmd -s "$SERIAL" shell dumpsys device_policy 2>/dev/null || 
 PACKAGE_OUTPUT="$(adb_cmd -s "$SERIAL" shell dumpsys package "$PACKAGE" 2>/dev/null || true)"
 IDLE_OUTPUT="$(adb_cmd -s "$SERIAL" shell dumpsys deviceidle whitelist 2>/dev/null || true)"
 ACTIVITY_OUTPUT="$(adb_cmd -s "$SERIAL" shell dumpsys activity activities 2>/dev/null || true)"
+WRITE_SETTINGS_OUTPUT="$(adb_cmd -s "$SERIAL" shell appops get "$PACKAGE" WRITE_SETTINGS 2>/dev/null || true)"
 TOP_ACTIVITY="$(grep -m1 -E 'topResumedActivity|mResumedActivity' <<<"$ACTIVITY_OUTPUT" || true)"
 PID="$(adb_cmd -s "$SERIAL" shell pidof "$PACKAGE" | tr -d '\r' || true)"
 
@@ -38,6 +39,7 @@ check "locked kiosk mode is active" grep -Fq "mLockTaskModeState=LOCKED" <<<"$AC
 check "camera permission granted" grep -Eq 'android.permission.CAMERA: granted=true' <<<"$PACKAGE_OUTPUT"
 check "microphone permission granted" grep -Eq 'android.permission.RECORD_AUDIO: granted=true' <<<"$PACKAGE_OUTPUT"
 check "battery idle exemption present" grep -Fq "$PACKAGE" <<<"$IDLE_OUTPUT"
+check "system brightness control allowed" grep -Eq 'WRITE_SETTINGS: (allow|foreground)' <<<"$WRITE_SETTINGS_OUTPUT"
 
 printf '\nNetwork state:\n'
 adb_cmd -s "$SERIAL" shell dumpsys connectivity | grep -m2 -E 'WIFI|VALIDATED' || true

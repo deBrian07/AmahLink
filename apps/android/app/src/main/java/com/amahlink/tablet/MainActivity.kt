@@ -68,6 +68,7 @@ import com.amahlink.tablet.domain.NightModePolicy
 import com.amahlink.tablet.sync.CommandRepository
 import com.amahlink.tablet.sync.Diagnostics
 import com.amahlink.tablet.sync.HeartbeatRepository
+import com.amahlink.tablet.admin.VolumeScheduleController
 import com.amahlink.tablet.sync.PairingRepository
 import com.amahlink.tablet.sync.SyncRepository
 import com.amahlink.tablet.worker.HeartbeatWorker
@@ -189,7 +190,8 @@ class TabletViewModel @Inject constructor(
     private val playback: PlaybackController,
     val webRtcCallController: WebRtcCallController,
     private val database: AmahLinkDatabase,
-    private val diagnostics: Diagnostics
+    private val diagnostics: Diagnostics,
+    private val volumeScheduleController: VolumeScheduleController
 ) : ViewModel() {
     private val _ui = MutableStateFlow(TabletUiState())
     val ui: StateFlow<TabletUiState> = _ui.asStateFlow()
@@ -245,6 +247,9 @@ class TabletViewModel @Inject constructor(
                 )
                 if (!quietHours && settings.nightModeOverride) {
                     preferences.setNightModeOverride(false)
+                    heartbeatRepository.send(playbackState = if (_ui.value.inCall) "CALLING" else "IDLE")
+                }
+                if (runCatching { volumeScheduleController.reconcile() }.getOrDefault(false)) {
                     heartbeatRepository.send(playbackState = if (_ui.value.inCall) "CALLING" else "IDLE")
                 }
                 _ui.update { it.copy(quietHours = quietHours) }
@@ -472,16 +477,20 @@ fun HomeScreen(ui: TabletUiState, viewModel: TabletViewModel) {
             ) {
                 PresenceButton(
                     modifier = Modifier.weight(1f).fillMaxSize(),
+                    stateLabel = "ON",
                     symbol = "🛏",
                     label = "在床上",
+                    translations = listOf("Ở trên giường", "Nasa kama", "Di tempat tidur"),
                     selected = ui.settings?.presenceState == "IN_BED",
                     color = Color(0xFF237A57),
                     onClick = { viewModel.setPresence("IN_BED") }
                 )
                 PresenceButton(
                     modifier = Modifier.weight(1f).fillMaxSize(),
+                    stateLabel = "OFF",
                     symbol = "🚪",
                     label = "不在床上",
+                    translations = listOf("Không ở trên giường", "Wala sa kama", "Tidak di tempat tidur"),
                     selected = ui.settings?.presenceState == "AWAY",
                     color = Color(0xFF9A5B20),
                     onClick = { viewModel.setPresence("AWAY") }
@@ -504,8 +513,10 @@ fun HomeScreen(ui: TabletUiState, viewModel: TabletViewModel) {
 @Composable
 private fun PresenceButton(
     modifier: Modifier,
+    stateLabel: String,
     symbol: String,
     label: String,
+    translations: List<String>,
     selected: Boolean,
     color: Color,
     onClick: () -> Unit
@@ -517,10 +528,15 @@ private fun PresenceButton(
         colors = ButtonDefaults.buttonColors(containerColor = if (selected) color else Color.White)
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text(symbol, fontSize = 104.sp)
-            Spacer(Modifier.height(16.dp))
-            Text(label, fontSize = 40.sp, fontWeight = FontWeight.Bold, color = if (selected) Color.White else Color(0xFF202621))
-            Text(if (selected) "✓" else "", fontSize = 44.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            val contentColor = if (selected) Color.White else Color(0xFF202621)
+            Text(stateLabel, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = contentColor)
+            Text(symbol, fontSize = 88.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(label, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = contentColor)
+            translations.forEach { translation ->
+                Text(translation, fontSize = 19.sp, fontWeight = FontWeight.Medium, color = contentColor, textAlign = TextAlign.Center)
+            }
+            Text(if (selected) "✓" else "", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
     }
 }

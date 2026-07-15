@@ -110,6 +110,13 @@ export function DashboardClient({
                 nightModeOverride={device?.nightModeOverride ?? false}
                 nightModeStartMinutes={device?.nightModeStartMinutes ?? 1200}
                 nightModeEndMinutes={device?.nightModeEndMinutes ?? 525}
+                currentVolume={device?.currentVolume ?? 0.8}
+                screenBrightness={device?.screenBrightness ?? 0.7}
+                volumeScheduleEnabled={device?.volumeScheduleEnabled ?? false}
+                volumeScheduleStartMinutes={device?.volumeScheduleStartMinutes ?? 525}
+                volumeScheduleEndMinutes={device?.volumeScheduleEndMinutes ?? 1200}
+                volumeScheduleLevel={device?.volumeScheduleLevel ?? 0.8}
+                volumeScheduleActive={device?.volumeScheduleActive ?? false}
                 onStartCall={() => setCalling(true)}
               />
               <CallPanel deviceId={device?.id ?? null} active={calling} onClose={closeCall} />

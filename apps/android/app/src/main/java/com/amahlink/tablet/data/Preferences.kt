@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.amahlink.tablet.BuildConfig
@@ -26,7 +27,13 @@ data class AppSettings(
     val presenceState: String,
     val nightModeOverride: Boolean,
     val nightModeStartMinutes: Int,
-    val nightModeEndMinutes: Int
+    val nightModeEndMinutes: Int,
+    val volumeScheduleEnabled: Boolean,
+    val volumeScheduleStartMinutes: Int,
+    val volumeScheduleEndMinutes: Int,
+    val volumeScheduleLevel: Double,
+    val volumeScheduleActive: Boolean,
+    val volumeSchedulePreviousLevel: Double
 ) {
     val paired: Boolean get() = !deviceId.isNullOrBlank() && !deviceToken.isNullOrBlank()
 }
@@ -46,6 +53,12 @@ class Preferences(private val context: Context) {
         val nightModeOverride = booleanPreferencesKey("night_mode_override")
         val nightModeStartMinutes = intPreferencesKey("night_mode_start_minutes")
         val nightModeEndMinutes = intPreferencesKey("night_mode_end_minutes")
+        val volumeScheduleEnabled = booleanPreferencesKey("volume_schedule_enabled")
+        val volumeScheduleStartMinutes = intPreferencesKey("volume_schedule_start_minutes")
+        val volumeScheduleEndMinutes = intPreferencesKey("volume_schedule_end_minutes")
+        val volumeScheduleLevel = doublePreferencesKey("volume_schedule_level")
+        val volumeScheduleActive = booleanPreferencesKey("volume_schedule_active")
+        val volumeSchedulePreviousLevel = doublePreferencesKey("volume_schedule_previous_level")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -62,7 +75,13 @@ class Preferences(private val context: Context) {
             presenceState = prefs[Keys.presenceState] ?: "UNKNOWN",
             nightModeOverride = prefs[Keys.nightModeOverride] ?: false,
             nightModeStartMinutes = prefs[Keys.nightModeStartMinutes] ?: 20 * 60,
-            nightModeEndMinutes = prefs[Keys.nightModeEndMinutes] ?: 8 * 60 + 45
+            nightModeEndMinutes = prefs[Keys.nightModeEndMinutes] ?: 8 * 60 + 45,
+            volumeScheduleEnabled = prefs[Keys.volumeScheduleEnabled] ?: false,
+            volumeScheduleStartMinutes = prefs[Keys.volumeScheduleStartMinutes] ?: 8 * 60 + 45,
+            volumeScheduleEndMinutes = prefs[Keys.volumeScheduleEndMinutes] ?: 20 * 60,
+            volumeScheduleLevel = prefs[Keys.volumeScheduleLevel] ?: 0.8,
+            volumeScheduleActive = prefs[Keys.volumeScheduleActive] ?: false,
+            volumeSchedulePreviousLevel = prefs[Keys.volumeSchedulePreviousLevel] ?: 0.8
         )
     }
 
@@ -113,6 +132,24 @@ class Preferences(private val context: Context) {
         }
     }
 
+    suspend fun setVolumeSchedule(enabled: Boolean, startMinutes: Int, endMinutes: Int, level: Double) {
+        require(startMinutes in 0..1439 && endMinutes in 0..1439 && startMinutes != endMinutes)
+        require(level in 0.0..1.0)
+        context.dataStore.edit {
+            it[Keys.volumeScheduleEnabled] = enabled
+            it[Keys.volumeScheduleStartMinutes] = startMinutes
+            it[Keys.volumeScheduleEndMinutes] = endMinutes
+            it[Keys.volumeScheduleLevel] = level
+        }
+    }
+
+    suspend fun setVolumeScheduleRuntime(active: Boolean, previousLevel: Double? = null) {
+        context.dataStore.edit {
+            it[Keys.volumeScheduleActive] = active
+            if (previousLevel != null) it[Keys.volumeSchedulePreviousLevel] = previousLevel.coerceIn(0.0, 1.0)
+        }
+    }
+
     suspend fun unpair() {
         context.dataStore.edit {
             it.remove(Keys.deviceId)
@@ -122,6 +159,9 @@ class Preferences(private val context: Context) {
             it.remove(Keys.pairingCode)
             it.remove(Keys.pendingDeviceToken)
             it.remove(Keys.nightModeOverride)
+            it.remove(Keys.volumeScheduleEnabled)
+            it.remove(Keys.volumeScheduleActive)
+            it.remove(Keys.volumeSchedulePreviousLevel)
         }
     }
 }

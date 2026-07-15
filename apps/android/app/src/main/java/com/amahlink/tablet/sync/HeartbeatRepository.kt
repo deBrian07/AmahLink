@@ -12,6 +12,7 @@ import com.amahlink.tablet.data.remote.ApiFactory
 import com.amahlink.tablet.data.remote.HeartbeatRequest
 import com.amahlink.tablet.data.remote.PresenceRequest
 import com.amahlink.tablet.domain.NightModePolicy
+import com.amahlink.tablet.admin.SystemControls
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
 import javax.inject.Inject
@@ -30,7 +31,7 @@ class HeartbeatRepository @Inject constructor(
         ApiFactory.create(settings.serverUrl).presence("Bearer $token", PresenceRequest(state))
     }
 
-    suspend fun send(playbackState: String = "IDLE", currentMediaId: String? = null, volume: Double = 0.8) {
+    suspend fun send(playbackState: String = "IDLE", currentMediaId: String? = null) {
         val settings = preferences.current()
         val token = settings.deviceToken ?: return
         val deviceId = settings.deviceId ?: return
@@ -50,7 +51,8 @@ class HeartbeatRepository @Inject constructor(
             appVersion = BuildConfig.VERSION_NAME,
             currentMediaId = currentMediaId,
             playbackState = playbackState,
-            currentVolume = volume,
+            currentVolume = SystemControls.currentVolume(context),
+            screenBrightness = SystemControls.currentBrightness(context),
             cameraAvailable = context.packageManager.hasSystemFeature("android.hardware.camera.any"),
             microphoneAvailable = context.packageManager.hasSystemFeature("android.hardware.microphone"),
             lastSuccessfulSync = null,
@@ -63,7 +65,12 @@ class HeartbeatRepository @Inject constructor(
             ) && !settings.nightModeOverride,
             nightModeOverride = settings.nightModeOverride,
             nightModeStartMinutes = settings.nightModeStartMinutes,
-            nightModeEndMinutes = settings.nightModeEndMinutes
+            nightModeEndMinutes = settings.nightModeEndMinutes,
+            volumeScheduleEnabled = settings.volumeScheduleEnabled,
+            volumeScheduleStartMinutes = settings.volumeScheduleStartMinutes,
+            volumeScheduleEndMinutes = settings.volumeScheduleEndMinutes,
+            volumeScheduleLevel = settings.volumeScheduleLevel,
+            volumeScheduleActive = settings.volumeScheduleActive
         )
         ApiFactory.create(settings.serverUrl).heartbeat("Bearer $token", request)
     }

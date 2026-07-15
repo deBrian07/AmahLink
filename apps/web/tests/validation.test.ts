@@ -41,6 +41,7 @@ describe("request validation", () => {
       currentMediaId: null,
       playbackState: "IDLE",
       currentVolume: 0.8,
+      screenBrightness: 0.7,
       cameraAvailable: true,
       microphoneAvailable: true,
       lastSuccessfulSync: null,
@@ -63,6 +64,7 @@ describe("request validation", () => {
       appVersion: "1.0.0-debug",
       playbackState: "IDLE",
       currentVolume: 0.8,
+      screenBrightness: 0.7,
       cameraAvailable: true,
       microphoneAvailable: true,
       pendingDownloadCount: 0,
@@ -85,6 +87,17 @@ describe("request validation", () => {
     expect(() => createCommandSchema.parse({ type: "SET_NIGHT_MODE_OVERRIDE", payload: {} })).toThrow();
     expect(createCommandSchema.parse({ type: "SET_NIGHT_MODE_SCHEDULE", payload: { startMinutes: 1200, endMinutes: 525 } }).payload.startMinutes).toBe(1200);
     expect(() => createCommandSchema.parse({ type: "SET_NIGHT_MODE_SCHEDULE", payload: { startMinutes: 1200, endMinutes: 1200 } })).toThrow();
+  });
+
+  it("validates system volume and brightness commands", () => {
+    expect(createCommandSchema.parse({ type: "SET_VOLUME", payload: { volume: 0 } }).payload.volume).toBe(0);
+    expect(createCommandSchema.parse({ type: "SET_VOLUME", payload: { volume: 1 } }).payload.volume).toBe(1);
+    expect(() => createCommandSchema.parse({ type: "SET_VOLUME", payload: { volume: 1.01 } })).toThrow();
+    expect(createCommandSchema.parse({ type: "SET_BRIGHTNESS", payload: { brightness: 0.05 } }).payload.brightness).toBe(0.05);
+    expect(createCommandSchema.parse({ type: "SET_BRIGHTNESS", payload: { brightness: 1 } }).payload.brightness).toBe(1);
+    expect(() => createCommandSchema.parse({ type: "SET_BRIGHTNESS", payload: { brightness: 0 } })).toThrow();
+    expect(createCommandSchema.parse({ type: "SET_VOLUME_SCHEDULE", payload: { enabled: true, startMinutes: 525, endMinutes: 1200, volume: 0.65 } }).payload.volume).toBe(0.65);
+    expect(() => createCommandSchema.parse({ type: "SET_VOLUME_SCHEDULE", payload: { enabled: true, startMinutes: 525, endMinutes: 525, volume: 0.65 } })).toThrow();
   });
 
   it("rejects oversized video uploads", () => {

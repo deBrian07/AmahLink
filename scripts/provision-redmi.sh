@@ -5,6 +5,7 @@ PACKAGE="com.amahlink.tablet"
 ADMIN_COMPONENT="$PACKAGE/.admin.AmahDeviceAdminReceiver"
 ADMIN_CLASS="$PACKAGE.admin.AmahDeviceAdminReceiver"
 APK="${1:-releases/AmahLink-v1.0.0.apk}"
+PREINSTALLED="${AMAHLINK_PREINSTALLED:-0}"
 
 fail() {
   printf 'ERROR: %s\n' "$1" >&2
@@ -31,7 +32,12 @@ printf 'Provisioning %s (API %s, serial %s)\n' "$MODEL" "$API" "$SERIAL"
 [[ "$API" =~ ^[0-9]+$ ]] || fail "Could not read Android API level."
 (( API >= 26 )) || fail "AmahLink requires Android 8.0 (API 26) or newer."
 
-adb_cmd -s "$SERIAL" install -r "$APK"
+if [[ "$PREINSTALLED" == "1" ]]; then
+  adb_cmd -s "$SERIAL" shell pm path "$PACKAGE" >/dev/null 2>&1 || fail "AmahLink is not installed. Open the APK from Downloads on the tablet first."
+  printf 'Using the AmahLink release already installed through the tablet package installer.\n'
+else
+  adb_cmd -s "$SERIAL" install -r "$APK"
+fi
 
 PACKAGE_OUTPUT="$(adb_cmd -s "$SERIAL" shell dumpsys package "$PACKAGE" 2>/dev/null || true)"
 grep -Fq "DEBUGGABLE" <<<"$PACKAGE_OUTPUT" && fail "The installed APK is debuggable. Provision only the signed release APK."
@@ -51,6 +57,7 @@ if (( API >= 33 )); then
 fi
 
 adb_cmd -s "$SERIAL" shell appops set "$PACKAGE" SCHEDULE_EXACT_ALARM allow || true
+adb_cmd -s "$SERIAL" shell appops set "$PACKAGE" WRITE_SETTINGS allow || true
 adb_cmd -s "$SERIAL" shell dumpsys deviceidle whitelist "+$PACKAGE" >/dev/null
 adb_cmd -s "$SERIAL" shell settings put global stay_on_while_plugged_in 7
 adb_cmd -s "$SERIAL" shell am force-stop "$PACKAGE"

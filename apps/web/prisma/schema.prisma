@@ -53,12 +53,14 @@ enum CommandType {
   RESUME
   STOP
   SET_VOLUME
+  SET_BRIGHTNESS
   SYNC_NOW
   REFRESH_STATUS
   START_CALL
   END_CALL
   SET_NIGHT_MODE_OVERRIDE
   SET_NIGHT_MODE_SCHEDULE
+  SET_VOLUME_SCHEDULE
 }
 
 enum CommandStatus {
@@ -150,6 +152,12 @@ model Device {
   nightModeStartMinutes    Int           @default(1200)
   nightModeEndMinutes      Int           @default(525)
   currentVolume            Float         @default(0.8)
+  screenBrightness         Float         @default(0.7)
+  volumeScheduleEnabled    Boolean       @default(false)
+  volumeScheduleStartMinutes Int         @default(525)
+  volumeScheduleEndMinutes Int           @default(1200)
+  volumeScheduleLevel      Float         @default(0.8)
+  volumeScheduleActive     Boolean       @default(false)
   cameraAvailable          Boolean       @default(false)
   microphoneAvailable      Boolean       @default(false)
   lastSuccessfulSyncAt     DateTime?
