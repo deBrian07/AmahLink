@@ -1,7 +1,7 @@
 "use client";
 
 import type { MediaAsset, Playlist } from "@prisma/client";
-import { Moon, Pause, Phone, Play, RefreshCw, RotateCcw, Square, Sun, Volume2 } from "lucide-react";
+import { BedDouble, DoorOpen, Moon, Pause, Phone, Play, RefreshCw, RotateCcw, Square, Sun, Volume2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "./api";
 
@@ -20,6 +20,7 @@ export function CommandPanel({
   volumeScheduleEndMinutes,
   volumeScheduleLevel,
   volumeScheduleActive,
+  presenceState,
   onStartCall
 }: {
   deviceId: string | null;
@@ -36,6 +37,7 @@ export function CommandPanel({
   volumeScheduleEndMinutes: number;
   volumeScheduleLevel: number;
   volumeScheduleActive: boolean;
+  presenceState: "UNKNOWN" | "IN_BED" | "AWAY";
   onStartCall: () => void;
 }) {
   const choices = useMemo(() => [
@@ -143,6 +145,26 @@ export function CommandPanel({
         <Phone size={24} /> Call Grandma
       </button>
 
+      <div className="mt-4 border-t border-[#e4ebe5] pt-4">
+        <p className="text-sm font-semibold">Bed status</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <PresenceControl
+            icon={<BedDouble size={20} />}
+            label="In bed"
+            selected={presenceState === "IN_BED"}
+            disabled={!deviceId}
+            onClick={() => void command("SET_PRESENCE", { presenceState: "IN_BED" })}
+          />
+          <PresenceControl
+            icon={<DoorOpen size={20} />}
+            label="Away"
+            selected={presenceState === "AWAY"}
+            disabled={!deviceId}
+            onClick={() => void command("SET_PRESENCE", { presenceState: "AWAY" })}
+          />
+        </div>
+      </div>
+
       <div className="mt-5">
         <label htmlFor="play-now" className="text-sm font-semibold">Play something now</label>
         <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
@@ -240,6 +262,26 @@ export function CommandPanel({
       </div>
       {message ? <p role="status" className="mt-4 rounded-md bg-[#f3f7f3] px-3 py-2 text-sm">{message}</p> : null}
     </section>
+  );
+}
+
+function PresenceControl({ icon, label, selected, disabled, onClick }: {
+  icon: React.ReactNode;
+  label: string;
+  selected: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={selected}
+      className={`flex min-h-12 items-center justify-center gap-2 rounded-md border px-3 text-sm font-semibold disabled:opacity-40 ${selected ? "border-[#256a5b] bg-[#e8f4ef] text-[#16493f]" : "border-[#cfd9d1] bg-white"}`}
+    >
+      {icon} {label}
+    </button>
   );
 }
 

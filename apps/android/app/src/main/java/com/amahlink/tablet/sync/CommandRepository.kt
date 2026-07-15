@@ -67,6 +67,14 @@ class CommandRepository @Inject constructor(
                         volumeScheduleController.configure(enabled, startMinutes, endMinutes, volume)
                         heartbeatRepository.send()
                     }
+                    "SET_PRESENCE" -> {
+                        val state = command.payloadJson["presenceState"] as? String
+                            ?: error("Presence command requires presenceState")
+                        require(state == "IN_BED" || state == "AWAY") { "Invalid presence state" }
+                        preferences.setPresenceState(state)
+                        heartbeatRepository.sendPresence(state)
+                        heartbeatRepository.send()
+                    }
                     "START_CALL" -> (command.payloadJson["callId"] as? String)?.let { onIncomingCall(it) }
                     "END_CALL" -> onEndCall(command.payloadJson["callId"] as? String)
                     "SET_NIGHT_MODE_OVERRIDE" -> {

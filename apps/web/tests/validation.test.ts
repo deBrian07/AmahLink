@@ -98,6 +98,8 @@ describe("request validation", () => {
     expect(() => createCommandSchema.parse({ type: "SET_BRIGHTNESS", payload: { brightness: 0 } })).toThrow();
     expect(createCommandSchema.parse({ type: "SET_VOLUME_SCHEDULE", payload: { enabled: true, startMinutes: 525, endMinutes: 1200, volume: 0.65 } }).payload.volume).toBe(0.65);
     expect(() => createCommandSchema.parse({ type: "SET_VOLUME_SCHEDULE", payload: { enabled: true, startMinutes: 525, endMinutes: 525, volume: 0.65 } })).toThrow();
+    expect(createCommandSchema.parse({ type: "SET_PRESENCE", payload: { presenceState: "IN_BED" } }).payload.presenceState).toBe("IN_BED");
+    expect(() => createCommandSchema.parse({ type: "SET_PRESENCE", payload: { presenceState: "UNKNOWN" } })).toThrow();
   });
 
   it("rejects oversized video uploads", () => {

@@ -1,0 +1,1 @@
+ALTER TYPE "CommandType" ADD VALUE 'SET_PRESENCE';

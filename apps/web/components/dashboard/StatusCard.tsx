@@ -21,9 +21,9 @@ export function StatusCard({ device }: { device: DeviceWithState | null }) {
   const pending = device.mediaStates.filter((item) => ["PENDING", "DOWNLOADING", "VERIFYING"].includes(item.status)).length;
   const ready = failed === 0 && pending === 0;
   const presence = device.presenceState === "IN_BED"
-    ? { label: "Grandma is in bed", detail: "Marked by the nurse", icon: <BedDouble size={32} />, style: "bg-emerald-50 text-emerald-900 border-emerald-200" }
+    ? { label: "Grandma is in bed", detail: "Current bedside status", icon: <BedDouble size={32} />, style: "bg-emerald-50 text-emerald-900 border-emerald-200" }
     : device.presenceState === "AWAY"
-      ? { label: "Grandma is away from bed", detail: "Marked by the nurse", icon: <DoorOpen size={32} />, style: "bg-amber-50 text-amber-900 border-amber-200" }
+      ? { label: "Grandma is away from bed", detail: "Current bedside status", icon: <DoorOpen size={32} />, style: "bg-amber-50 text-amber-900 border-amber-200" }
       : { label: "Bed status not marked yet", detail: "Ask the nurse to tap one button on the tablet", icon: <CircleAlert size={32} />, style: "bg-[#f4f6f2] text-[#39433d] border-[#dbe4dc]" };
   return (
     <section className="rounded-lg border border-[#dbe4dc] bg-white p-5 shadow-sm sm:p-6">

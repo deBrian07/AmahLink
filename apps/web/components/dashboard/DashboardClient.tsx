@@ -117,6 +117,7 @@ export function DashboardClient({
                 volumeScheduleEndMinutes={device?.volumeScheduleEndMinutes ?? 1200}
                 volumeScheduleLevel={device?.volumeScheduleLevel ?? 0.8}
                 volumeScheduleActive={device?.volumeScheduleActive ?? false}
+                presenceState={device?.presenceState ?? "UNKNOWN"}
                 onStartCall={() => setCalling(true)}
               />
               <CallPanel deviceId={device?.id ?? null} active={calling} onClose={closeCall} />

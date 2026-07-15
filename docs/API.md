@@ -92,6 +92,8 @@ Dashboard mutations require the session cookie and `x-csrf-token` matching the r
 
 `SET_VOLUME_SCHEDULE` uses `{ "enabled": true, "startMinutes": 525, "endMinutes": 1200, "volume": 0.65 }`. The tablet applies this daily Taipei-time call/audio volume locally and restores the previous system volume when the window ends.
 
+`SET_PRESENCE` uses `{ "presenceState": "IN_BED" }` or `{ "presenceState": "AWAY" }`. The tablet persists the dashboard override locally, changes its selected bedside button, and reports the confirmed state back immediately.
+
 ## Calls
 
 - `POST /api/calls`

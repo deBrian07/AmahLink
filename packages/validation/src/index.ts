@@ -20,7 +20,8 @@ export const commandTypeSchema = z.enum([
   "END_CALL",
   "SET_NIGHT_MODE_OVERRIDE",
   "SET_NIGHT_MODE_SCHEDULE",
-  "SET_VOLUME_SCHEDULE"
+  "SET_VOLUME_SCHEDULE",
+  "SET_PRESENCE"
 ]);
 export const repeatModeSchema = z.enum(["NONE", "ONE", "ALL"]);
 
@@ -218,6 +219,13 @@ export const createCommandSchema = z.object({
         message: "Volume schedule requires enabled, different daily start/end minutes, and volume between 0 and 1"
       });
     }
+  }
+  if (value.type === "SET_PRESENCE" && value.payload.presenceState !== "IN_BED" && value.payload.presenceState !== "AWAY") {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["payload", "presenceState"],
+      message: "Presence requires IN_BED or AWAY"
+    });
   }
 });
 

@@ -61,6 +61,7 @@ enum CommandType {
   SET_NIGHT_MODE_OVERRIDE
   SET_NIGHT_MODE_SCHEDULE
   SET_VOLUME_SCHEDULE
+  SET_PRESENCE
 }
 
 enum CommandStatus {
