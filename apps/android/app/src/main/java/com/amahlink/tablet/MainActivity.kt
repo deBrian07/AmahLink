@@ -546,12 +546,17 @@ fun AdminDialog(ui: TabletUiState, viewModel: TabletViewModel, onDismiss: () -> 
                     Text("Device: ${ui.settings?.deviceId ?: "Not paired"}")
                     Text("App: ${BuildConfig.VERSION_NAME}")
                     Text("Kiosk: ${if (DedicatedDeviceManager.isDeviceOwner(androidx.compose.ui.platform.LocalContext.current)) "Device owner" else "Not provisioned"}")
-                    Text("Night screen: 20:00-08:45 Asia/Taipei")
+                    Text("Night screen: ${formatMinutes(ui.settings?.nightModeStartMinutes ?: 1200)}-${formatMinutes(ui.settings?.nightModeEndMinutes ?: 525)} Asia/Taipei")
                 }
             }
         },
         confirmButton = { Button(onClick = onDismiss) { Text("Close") } }
     )
+}
+
+private fun formatMinutes(minutes: Int): String {
+    val normalized = minutes.coerceIn(0, 1439)
+    return "%02d:%02d".format(normalized / 60, normalized % 60)
 }
 
 @Composable
