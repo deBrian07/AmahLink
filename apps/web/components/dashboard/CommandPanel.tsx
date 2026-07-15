@@ -5,6 +5,8 @@ import { BedDouble, DoorOpen, Moon, Pause, Phone, Play, RefreshCw, RotateCcw, Sq
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "./api";
 
+type PlaylistChoice = Playlist & { items?: Array<{ id: string }> };
+
 export function CommandPanel({
   deviceId,
   media,
@@ -25,7 +27,7 @@ export function CommandPanel({
 }: {
   deviceId: string | null;
   media: MediaAsset[];
-  playlists: Playlist[];
+  playlists: PlaylistChoice[];
   nightModeActive: boolean;
   nightModeOverride: boolean;
   nightModeStartMinutes: number;
@@ -42,9 +44,10 @@ export function CommandPanel({
 }) {
   const choices = useMemo(() => [
     ...media.filter((item) => item.activeVersionId).map((item) => ({ value: `media:${item.id}`, label: item.title })),
-    ...playlists.map((item) => ({ value: `playlist:${item.id}`, label: `${item.title} (playlist)` }))
+    ...playlists.map((item) => ({ value: `playlist:${item.id}`, label: `${item.title}${item.items ? ` (${item.items.length} tracks)` : ""}` }))
   ], [media, playlists]);
   const [target, setTarget] = useState(choices[0]?.value ?? "");
+  const [playlistMode, setPlaylistMode] = useState<"ORDERED" | "SHUFFLE">("ORDERED");
   const [message, setMessage] = useState("");
   const [pendingOverride, setPendingOverride] = useState<boolean | null>(null);
   const [nightStart, setNightStart] = useState(minutesToInput(nightModeStartMinutes));
@@ -128,7 +131,7 @@ export function CommandPanel({
   function playSelected() {
     const [kind, id] = target.split(":");
     if (!id) return setMessage("Add a video, audio message, or song first.");
-    void command(kind === "playlist" ? "PLAY_PLAYLIST_NOW" : "PLAY_MEDIA_NOW", kind === "playlist" ? { playlistId: id } : { mediaAssetId: id });
+    void command(kind === "playlist" ? "PLAY_PLAYLIST_NOW" : "PLAY_MEDIA_NOW", kind === "playlist" ? { playlistId: id, shuffle: playlistMode === "SHUFFLE" } : { mediaAssetId: id });
   }
 
   return (
@@ -168,7 +171,12 @@ export function CommandPanel({
       <div className="mt-5">
         <label htmlFor="play-now" className="text-sm font-semibold">Play something now</label>
         <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
-          <select id="play-now" value={target} onChange={(event) => setTarget(event.target.value)} className="min-h-12 rounded-md border border-[#cfd9d1] bg-white px-3">
+          <select id="play-now" value={target} onChange={(event) => {
+            const next = event.target.value;
+            setTarget(next);
+            const playlist = playlists.find((item) => `playlist:${item.id}` === next);
+            if (playlist) setPlaylistMode(playlist.shuffle ? "SHUFFLE" : "ORDERED");
+          }} className="min-h-12 rounded-md border border-[#cfd9d1] bg-white px-3">
             {choices.length === 0 ? <option value="">No media added yet</option> : null}
             {choices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
           </select>
@@ -176,6 +184,12 @@ export function CommandPanel({
             <Play size={19} /> Play now
           </button>
         </div>
+        {target.startsWith("playlist:") ? (
+          <div className="mt-2 grid grid-cols-2 gap-2" aria-label="Playlist order">
+            <button type="button" aria-pressed={playlistMode === "ORDERED"} onClick={() => setPlaylistMode("ORDERED")} className={`min-h-10 rounded-md border px-3 text-sm font-semibold ${playlistMode === "ORDERED" ? "border-[#256a5b] bg-[#e8f4ef] text-[#16493f]" : "border-[#cfd9d1] bg-white"}`}>Play in order</button>
+            <button type="button" aria-pressed={playlistMode === "SHUFFLE"} onClick={() => setPlaylistMode("SHUFFLE")} className={`min-h-10 rounded-md border px-3 text-sm font-semibold ${playlistMode === "SHUFFLE" ? "border-[#256a5b] bg-[#e8f4ef] text-[#16493f]" : "border-[#cfd9d1] bg-white"}`}>Shuffle</button>
+          </div>
+        ) : null}
       </div>
 
       <div className="mt-5 flex flex-wrap gap-2 border-t border-[#e4ebe5] pt-4">

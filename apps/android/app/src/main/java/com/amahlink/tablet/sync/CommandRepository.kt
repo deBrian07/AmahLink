@@ -40,6 +40,11 @@ class CommandRepository @Inject constructor(
                 when (command.type) {
                     "SYNC_NOW", "REFRESH_STATUS" -> syncRepository.syncNow()
                     "PLAY_MEDIA_NOW" -> (command.payloadJson["mediaAssetId"] as? String)?.let { playback.playMediaAsset(it) }
+                    "PLAY_PLAYLIST_NOW" -> {
+                        val playlistId = command.payloadJson["playlistId"] as? String
+                            ?: error("Playlist command requires playlistId")
+                        playback.playPlaylist(playlistId, command.payloadJson["shuffle"] as? Boolean)
+                    }
                     "PAUSE" -> playback.pause()
                     "RESUME" -> playback.resume()
                     "STOP" -> playback.stop()

@@ -12,6 +12,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
       include: { activeVersion: true }
     });
     if (!asset?.activeVersion) return fail("Media preview is not available", 404);
+    if (asset.activeVersion.deliveryMethod === "LOCAL_USB") return fail("This track is stored only on Grandma's tablet", 409);
     const previewUrl = await presignGetObject(asset.activeVersion.storageKey);
     return ok({ previewUrl, expiresInSeconds: 900 });
   } catch (error) {

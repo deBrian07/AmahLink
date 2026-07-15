@@ -43,7 +43,40 @@ data class SyncResponse(
     val revision: Int,
     val downloads: List<DownloadItem>?,
     val deletedMediaVersionIds: List<String>?,
-    val schedules: List<RemoteSchedule>?
+    val schedules: List<RemoteSchedule>?,
+    val playlists: List<RemotePlaylist>?
+)
+
+data class RemotePlaylist(
+    val id: String,
+    val title: String,
+    val shuffle: Boolean,
+    val repeatMode: String,
+    val items: List<RemotePlaylistItem>
+)
+
+data class RemotePlaylistItem(
+    val id: String,
+    val mediaAssetId: String,
+    val position: Int
+)
+
+data class LocalPlaylistImport(
+    val playlistId: String,
+    val title: String,
+    val shuffle: Boolean,
+    val tracks: List<LocalImportTrack>
+)
+
+data class LocalImportTrack(
+    val mediaAssetId: String,
+    val mediaVersionId: String,
+    val title: String,
+    val fileName: String,
+    val sizeBytes: Long,
+    val sha256: String,
+    val durationSeconds: Double?,
+    val position: Int
 )
 
 data class DownloadItem(

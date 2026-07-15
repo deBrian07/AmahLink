@@ -44,6 +44,7 @@ Dashboard mutations require the session cookie and `x-csrf-token` matching the r
 - `GET /api/tablet/sync?revision=18`
 - `POST /api/tablet/sync/report`
 - `POST /api/tablet/media-status`
+- `POST /api/tablet/local-import`: register a checksum-verified playlist copied to the tablet over USB
 
 ## Media and Uploads
 
@@ -93,6 +94,8 @@ Dashboard mutations require the session cookie and `x-csrf-token` matching the r
 `SET_VOLUME_SCHEDULE` uses `{ "enabled": true, "startMinutes": 525, "endMinutes": 1200, "volume": 0.65 }`. The tablet applies this daily Taipei-time call/audio volume locally and restores the previous system volume when the window ends.
 
 `SET_PRESENCE` uses `{ "presenceState": "IN_BED" }` or `{ "presenceState": "AWAY" }`. The tablet persists the dashboard override locally, changes its selected bedside button, and reports the confirmed state back immediately.
+
+`PLAY_PLAYLIST_NOW` uses `{ "playlistId": "uuid", "shuffle": false }`. The optional `shuffle` value overrides the playlist default for that playback only.
 
 ## Calls
 

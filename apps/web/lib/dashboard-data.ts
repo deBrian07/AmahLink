@@ -27,7 +27,7 @@ export async function loadDashboardData() {
     }),
     prisma.playlist.findMany({
       orderBy: { createdAt: "desc" },
-      include: { items: { include: { mediaAsset: true }, orderBy: { position: "asc" } } }
+      include: { items: { include: { mediaAsset: { include: { activeVersion: true } } }, orderBy: { position: "asc" } } }
     }),
     prisma.callSession.findMany({
       orderBy: { createdAt: "desc" },

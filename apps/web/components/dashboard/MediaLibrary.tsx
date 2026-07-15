@@ -1,6 +1,6 @@
 "use client";
 
-import type { DeviceMediaState, MediaAsset, MediaVersion } from "@prisma/client";
+import type { DeviceMediaState, MediaAsset, MediaVersion, Playlist } from "@prisma/client";
 import { ExternalLink, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { formatBytes } from "@/lib/device-status";
@@ -11,18 +11,33 @@ type MediaItem = MediaAsset & {
   versions: MediaVersion[];
   schedules: Array<{ id: string }>;
 };
+type PlaylistItem = Playlist & { items: Array<{ id: string; mediaAsset: MediaAsset & { activeVersion: MediaVersion | null } }> };
 
-export function MediaLibrary({ media, states, onChanged }: { media: MediaItem[]; states: DeviceMediaState[]; onChanged: () => void }) {
+export function MediaLibrary({ media, playlists, states, onChanged }: { media: MediaItem[]; playlists: PlaylistItem[]; states: DeviceMediaState[]; onChanged: () => void }) {
+  const visibleMedia = media.filter((item) => item.activeVersion?.deliveryMethod !== "LOCAL_USB");
   const groups = {
-    Videos: media.filter((item) => item.type === "VIDEO"),
-    "Audio messages": media.filter((item) => item.type === "AUDIO"),
-    Music: media.filter((item) => item.type === "MUSIC"),
-    Photos: media.filter((item) => item.type === "IMAGE")
+    Videos: visibleMedia.filter((item) => item.type === "VIDEO"),
+    "Audio messages": visibleMedia.filter((item) => item.type === "AUDIO"),
+    Music: visibleMedia.filter((item) => item.type === "MUSIC"),
+    Photos: visibleMedia.filter((item) => item.type === "IMAGE")
   };
   return (
     <section className="rounded-lg border border-[#dbe4dc] bg-white p-5 shadow-sm">
       <h2 className="text-xl font-semibold">Media library</h2>
       <div className="mt-4 grid gap-5">
+        {playlists.length > 0 ? (
+          <div>
+            <h3 className="text-sm font-semibold uppercase tracking-wide text-[#66736b]">Playlists</h3>
+            <div className="mt-2 grid gap-2">
+              {playlists.map((playlist) => (
+                <div key={playlist.id} className="flex items-center justify-between gap-3 rounded-md border border-[#e4ebe5] px-4 py-3">
+                  <p className="font-semibold">{playlist.title}</p>
+                  <p className="shrink-0 text-sm text-[#66736b]">{playlist.items.length} tracks</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
         {Object.entries(groups).map(([label, items]) => (
           <div key={label}>
             <h3 className="text-sm font-semibold uppercase tracking-wide text-[#66736b]">{label}</h3>
@@ -76,7 +91,7 @@ function LibraryItem({ item, state, onChanged }: { item: MediaItem; state?: Devi
           <p className="mt-1 text-sm font-medium">{state?.status === "READY" ? "Tablet: Downloaded and verified" : state ? `Tablet: ${state.status}` : "Tablet: Not downloaded yet"}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={preview} disabled={!item.activeVersion} className="rounded-md border border-[#cfd9d1] p-2 disabled:opacity-40" title="Preview">
+          <button type="button" onClick={preview} disabled={!item.activeVersion || item.activeVersion.deliveryMethod === "LOCAL_USB"} className="rounded-md border border-[#cfd9d1] p-2 disabled:opacity-40" title={item.activeVersion?.deliveryMethod === "LOCAL_USB" ? "Stored only on tablet" : "Preview"}>
             <ExternalLink size={18} />
           </button>
           <label className="cursor-pointer rounded-md border border-[#cfd9d1] p-2" title="Replace">

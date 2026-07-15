@@ -24,6 +24,11 @@ enum MediaType {
   IMAGE
 }
 
+enum MediaDeliveryMethod {
+  STORAGE
+  LOCAL_USB
+}
+
 enum DownloadStatus {
   PENDING
   DOWNLOADING
@@ -224,6 +229,8 @@ model MediaVersion {
   mimeType        String
   sizeBytes       BigInt
   sha256          String
+  deliveryMethod  MediaDeliveryMethod @default(STORAGE)
+  localRelativePath String?
   durationSeconds Float?
   width           Int?
   height          Int?

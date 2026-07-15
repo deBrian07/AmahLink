@@ -21,10 +21,14 @@ adb_cmd() { "$ADB_BIN" "$@"; }
 [[ -f "$APK" ]] || fail "APK not found: $APK"
 
 DEVICES="$(adb_cmd devices | awk 'NR > 1 && $2 == "device" { print $1 }')"
-DEVICE_COUNT="$(printf '%s\n' "$DEVICES" | awk 'NF { count++ } END { print count + 0 }')"
-[[ "$DEVICE_COUNT" -eq 1 ]] || fail "Connect exactly one unlocked Android device with USB debugging approved."
-
-SERIAL="$(printf '%s\n' "$DEVICES" | awk 'NF { print; exit }')"
+if [[ -n "${ANDROID_SERIAL:-}" ]]; then
+  grep -Fxq "$ANDROID_SERIAL" <<<"$DEVICES" || fail "ANDROID_SERIAL is not connected: $ANDROID_SERIAL"
+  SERIAL="$ANDROID_SERIAL"
+else
+  DEVICE_COUNT="$(printf '%s\n' "$DEVICES" | awk 'NF { count++ } END { print count + 0 }')"
+  [[ "$DEVICE_COUNT" -eq 1 ]] || fail "Connect exactly one unlocked Android device or set ANDROID_SERIAL."
+  SERIAL="$(printf '%s\n' "$DEVICES" | awk 'NF { print; exit }')"
+fi
 MODEL="$(adb_cmd -s "$SERIAL" shell getprop ro.product.model | tr -d '\r')"
 API="$(adb_cmd -s "$SERIAL" shell getprop ro.build.version.sdk | tr -d '\r')"
 printf 'Provisioning %s (API %s, serial %s)\n' "$MODEL" "$API" "$SERIAL"

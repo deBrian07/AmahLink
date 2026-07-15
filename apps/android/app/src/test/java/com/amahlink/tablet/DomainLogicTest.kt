@@ -12,13 +12,25 @@ import com.amahlink.tablet.domain.PlaybackPriority
 import com.amahlink.tablet.domain.RemoteMediaVersion
 import com.amahlink.tablet.domain.RetryPolicy
 import com.amahlink.tablet.domain.ScheduleCalculator
+import com.amahlink.tablet.playback.playlistOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import kotlin.random.Random
 
 class DomainLogicTest {
+    @Test
+    fun playlistOrderPreservesOrderUnlessShuffleIsRequested() {
+        val tracks = (1..20).toList()
+        assertEquals(tracks, playlistOrder(tracks, false))
+        val shuffled = playlistOrder(tracks, true, Random(7))
+        assertEquals(tracks.toSet(), shuffled.toSet())
+        assertEquals(tracks.size, shuffled.size)
+        assertTrue(shuffled != tracks)
+    }
+
     @Test
     fun normalizedSystemControlValuesMapToAndroidIndexes() {
         assertEquals(0, SystemControls.normalizedIndex(0.0, 15))

@@ -15,7 +15,9 @@ import java.util.concurrent.TimeUnit
 
 class HeartbeatWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val db = Room.databaseBuilder(applicationContext, AmahLinkDatabase::class.java, "amahlink.db").build()
+        val db = Room.databaseBuilder(applicationContext, AmahLinkDatabase::class.java, "amahlink.db")
+            .addMigrations(AmahLinkDatabase.MIGRATION_1_2)
+            .build()
         return try {
             HeartbeatRepository(applicationContext, Preferences(applicationContext), db.dao()).send()
             Result.success()

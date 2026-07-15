@@ -22,6 +22,7 @@ export async function GET(request: Request) {
         where: { deviceId_mediaVersionId: { deviceId: device.id, mediaVersionId: asset.activeVersion.id } }
       });
       if (state?.status === "READY" && state.localReady) continue;
+      if (asset.activeVersion.deliveryMethod === "LOCAL_USB") continue;
       downloads.push({
         mediaVersionId: asset.activeVersion.id,
         mediaAssetId: asset.id,
@@ -39,12 +40,17 @@ export async function GET(request: Request) {
       where: { deviceId: device.id },
       orderBy: [{ enabled: "desc" }, { localTime: "asc" }]
     });
+    const playlists = await prisma.playlist.findMany({
+      include: { items: { orderBy: { position: "asc" } } },
+      orderBy: { createdAt: "asc" }
+    });
     return ok({
       upToDate: false,
       revision: device.manifestRevision,
       downloads,
       deletedMediaVersionIds: [],
-      schedules
+      schedules,
+      playlists
     });
   } catch (error) {
     return handleRouteError(error);

@@ -174,6 +174,7 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent() {
         if (intent?.action == ScheduleAlarmManager.ACTION_PLAY_SCHEDULE) {
             intent.getStringExtra(ScheduleAlarmManager.EXTRA_MEDIA_ASSET_ID)?.let { viewModel.playMedia(it) }
+            intent.getStringExtra(ScheduleAlarmManager.EXTRA_PLAYLIST_ID)?.let { viewModel.playPlaylist(it) }
         }
         ReliabilityAlarmManager.schedule(this)
     }
@@ -364,6 +365,10 @@ class TabletViewModel @Inject constructor(
 
     fun playMedia(mediaAssetId: String) {
         viewModelScope.launch { playback.playMediaAsset(mediaAssetId) }
+    }
+
+    fun playPlaylist(playlistId: String) {
+        viewModelScope.launch { playback.playPlaylist(playlistId) }
     }
 
     fun syncNow() {

@@ -164,11 +164,43 @@ export const playlistReorderSchema = z.object({
   orderedItemIds: z.array(uuidSchema).min(1)
 });
 
+export const localPlaylistImportSchema = z.object({
+  playlistId: uuidSchema,
+  title: z.string().trim().min(1).max(180),
+  shuffle: z.boolean().default(false),
+  tracks: z.array(z.object({
+    mediaAssetId: uuidSchema,
+    mediaVersionId: uuidSchema,
+    title: z.string().trim().min(1).max(180),
+    fileName: z.string().trim().min(1).max(240).refine((value) => !value.includes("/") && !value.includes("\\") && value !== "." && value !== "..", "Invalid file name"),
+    sizeBytes: z.number().int().positive().max(2_000_000_000),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/i),
+    durationSeconds: z.number().positive().max(24 * 60 * 60).optional(),
+    position: z.number().int().nonnegative()
+  })).min(1).max(500).superRefine((tracks, context) => {
+    const positions = new Set(tracks.map((track) => track.position));
+    const assets = new Set(tracks.map((track) => track.mediaAssetId));
+    const versions = new Set(tracks.map((track) => track.mediaVersionId));
+    if (positions.size !== tracks.length || assets.size !== tracks.length || versions.size !== tracks.length) {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: "Track IDs and positions must be unique" });
+    }
+  })
+});
+
 export const createCommandSchema = z.object({
   type: commandTypeSchema,
   payload: z.record(z.string(), z.unknown()).default({}),
   expiresInSeconds: z.number().int().min(5).max(86400).default(300)
 }).superRefine((value, context) => {
+  if (value.type === "PLAY_PLAYLIST_NOW") {
+    if (typeof value.payload.playlistId !== "string" || !uuidSchema.safeParse(value.payload.playlistId).success || (value.payload.shuffle !== undefined && typeof value.payload.shuffle !== "boolean")) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["payload"],
+        message: "Playlist playback requires playlistId and an optional boolean shuffle value"
+      });
+    }
+  }
   if (value.type === "SET_VOLUME") {
     const volume = value.payload.volume;
     if (typeof volume !== "number" || !Number.isFinite(volume) || volume < 0 || volume > 1) {

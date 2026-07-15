@@ -4,6 +4,8 @@ import android.content.Context
 import com.amahlink.tablet.data.Preferences
 import com.amahlink.tablet.data.local.AmahLinkDao
 import com.amahlink.tablet.data.local.MediaEntity
+import com.amahlink.tablet.data.local.PlaylistEntity
+import com.amahlink.tablet.data.local.PlaylistItemEntity
 import com.amahlink.tablet.data.local.ScheduleEntity
 import com.amahlink.tablet.data.remote.ApiFactory
 import com.amahlink.tablet.data.remote.DownloadItem
@@ -28,11 +30,14 @@ class SyncRepository @Inject constructor(
     private val dao: AmahLinkDao,
     private val diagnostics: Diagnostics
 ) {
+    private val localMediaImporter = LocalMediaImporter(context, dao, diagnostics)
+
     suspend fun syncNow() = syncMutex.withLock { withContext(Dispatchers.IO) {
         val settings = preferences.current()
         val token = settings.deviceToken ?: return@withContext
         val api = ApiFactory.create(settings.serverUrl)
         val auth = "Bearer $token"
+        localMediaImporter.importPending(api, auth)
         val response = api.sync(auth, settings.manifestRevision)
         val data = response.data ?: error(response.error?.message ?: "Sync failed")
         if (!data.upToDate) {
@@ -58,6 +63,14 @@ class SyncRepository @Inject constructor(
                         priority = it.priority
                     )
                 })
+            }
+            data.playlists?.let { playlists ->
+                dao.replacePlaylists(
+                    playlists.map { PlaylistEntity(it.id, it.title, it.shuffle, it.repeatMode) },
+                    playlists.flatMap { playlist ->
+                        playlist.items.map { PlaylistItemEntity(it.id, playlist.id, it.mediaAssetId, it.position) }
+                    }
+                )
             }
             data.downloads.orEmpty().forEach { download ->
                 downloadOne(api = api, auth = auth, item = download)

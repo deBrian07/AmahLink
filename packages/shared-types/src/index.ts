@@ -82,10 +82,23 @@ export interface TabletSchedule {
   priority: number;
 }
 
+export interface TabletPlaylist {
+  id: string;
+  title: string;
+  shuffle: boolean;
+  repeatMode: RepeatMode;
+  items: Array<{
+    id: string;
+    mediaAssetId: string;
+    position: number;
+  }>;
+}
+
 export interface TabletSyncResponse {
   upToDate: boolean;
   revision: number;
   downloads?: SyncDownload[];
   deletedMediaVersionIds?: string[];
   schedules?: TabletSchedule[];
+  playlists?: TabletPlaylist[];
 }

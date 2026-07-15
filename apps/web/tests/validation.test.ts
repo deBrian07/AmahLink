@@ -100,6 +100,8 @@ describe("request validation", () => {
     expect(() => createCommandSchema.parse({ type: "SET_VOLUME_SCHEDULE", payload: { enabled: true, startMinutes: 525, endMinutes: 525, volume: 0.65 } })).toThrow();
     expect(createCommandSchema.parse({ type: "SET_PRESENCE", payload: { presenceState: "IN_BED" } }).payload.presenceState).toBe("IN_BED");
     expect(() => createCommandSchema.parse({ type: "SET_PRESENCE", payload: { presenceState: "UNKNOWN" } })).toThrow();
+    expect(createCommandSchema.parse({ type: "PLAY_PLAYLIST_NOW", payload: { playlistId: "11111111-1111-4111-8111-111111111111", shuffle: true } }).payload.shuffle).toBe(true);
+    expect(() => createCommandSchema.parse({ type: "PLAY_PLAYLIST_NOW", payload: { playlistId: "bad", shuffle: true } })).toThrow();
   });
 
   it("rejects oversized video uploads", () => {

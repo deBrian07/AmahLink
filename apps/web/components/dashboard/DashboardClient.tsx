@@ -15,6 +15,7 @@ import { StatusCard, type DeviceWithState } from "./StatusCard";
 
 type MediaItem = MediaAsset & { activeVersion: MediaVersion | null; versions: MediaVersion[]; schedules: Array<{ id: string }> };
 type ScheduleItem = Schedule & { mediaAsset: MediaAsset | null; playlist: Playlist | null };
+type PlaylistItem = Playlist & { items: Array<{ id: string; mediaAsset: MediaAsset & { activeVersion: MediaVersion | null } }> };
 type View = "home" | "media" | "schedules" | "setup";
 
 const navigation: Array<{ id: View; label: string; icon: React.ReactNode }> = [
@@ -36,7 +37,7 @@ export function DashboardClient({
   media: MediaItem[];
   states: DeviceMediaState[];
   schedules: ScheduleItem[];
-  playlists: Playlist[];
+  playlists: PlaylistItem[];
   userEmail: string;
 }) {
   const router = useRouter();
@@ -129,7 +130,7 @@ export function DashboardClient({
         {view === "media" ? (
           <div className="grid gap-5 lg:grid-cols-[0.78fr_1.22fr]">
             <MediaUploader onUploaded={reload} />
-            <MediaLibrary media={media} states={states} onChanged={reload} />
+            <MediaLibrary media={media} playlists={playlists} states={states} onChanged={reload} />
           </div>
         ) : null}
 

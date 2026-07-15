@@ -40,6 +40,25 @@ data class ScheduleEntity(
     val priority: Int
 )
 
+@Entity(tableName = "playlists")
+data class PlaylistEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val shuffle: Boolean,
+    val repeatMode: String
+)
+
+@Entity(
+    tableName = "playlist_items",
+    indices = [androidx.room.Index(value = ["playlistId", "position"])]
+)
+data class PlaylistItemEntity(
+    @PrimaryKey val id: String,
+    val playlistId: String,
+    val mediaAssetId: String,
+    val position: Int
+)
+
 @Entity(tableName = "processed_commands")
 data class ProcessedCommandEntity(
     @PrimaryKey val commandId: String,

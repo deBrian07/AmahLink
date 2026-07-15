@@ -30,6 +30,9 @@ interface AmahLinkApi {
     @GET("/api/tablet/sync")
     suspend fun sync(@Header("Authorization") auth: String, @Query("revision") revision: Int): ApiEnvelope<SyncResponse>
 
+    @POST("/api/tablet/local-import")
+    suspend fun importLocalPlaylist(@Header("Authorization") auth: String, @Body body: LocalPlaylistImport): ApiEnvelope<Map<String, Any?>>
+
     @POST("/api/tablet/media-status")
     suspend fun mediaStatus(@Header("Authorization") auth: String, @Body body: MediaStatusRequest): ApiEnvelope<Map<String, Any?>>
 

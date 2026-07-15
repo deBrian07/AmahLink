@@ -22,7 +22,7 @@ object AppModule {
     @Singleton
     fun database(@ApplicationContext context: Context): AmahLinkDatabase =
         Room.databaseBuilder(context, AmahLinkDatabase::class.java, "amahlink.db")
-            .fallbackToDestructiveMigration()
+            .addMigrations(AmahLinkDatabase.MIGRATION_1_2)
             .build()
 
     @Provides

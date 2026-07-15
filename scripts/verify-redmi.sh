@@ -12,9 +12,14 @@ fi
 adb_cmd() { "$ADB_BIN" "$@"; }
 
 DEVICES="$(adb_cmd devices | awk 'NR > 1 && $2 == "device" { print $1 }')"
-DEVICE_COUNT="$(printf '%s\n' "$DEVICES" | awk 'NF { count++ } END { print count + 0 }')"
-[[ "$DEVICE_COUNT" -eq 1 ]] || { echo "Connect exactly one approved Android device." >&2; exit 1; }
-SERIAL="$(printf '%s\n' "$DEVICES" | awk 'NF { print; exit }')"
+if [[ -n "${ANDROID_SERIAL:-}" ]]; then
+  grep -Fxq "$ANDROID_SERIAL" <<<"$DEVICES" || { echo "ANDROID_SERIAL is not connected: $ANDROID_SERIAL" >&2; exit 1; }
+  SERIAL="$ANDROID_SERIAL"
+else
+  DEVICE_COUNT="$(printf '%s\n' "$DEVICES" | awk 'NF { count++ } END { print count + 0 }')"
+  [[ "$DEVICE_COUNT" -eq 1 ]] || { echo "Connect exactly one approved Android device or set ANDROID_SERIAL." >&2; exit 1; }
+  SERIAL="$(printf '%s\n' "$DEVICES" | awk 'NF { print; exit }')"
+fi
 
 check() {
   local label="$1"
