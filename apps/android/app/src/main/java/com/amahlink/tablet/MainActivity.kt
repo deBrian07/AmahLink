@@ -2,12 +2,16 @@ package com.amahlink.tablet
 
 import android.Manifest
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -112,6 +116,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DedicatedDeviceManager.exitHardKiosk(this)
         runCatching { DedicatedDeviceManager.configure(this) }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         keepWifiActive()
@@ -134,7 +139,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        DedicatedDeviceManager.enterKiosk(this)
         ReliabilityAlarmManager.schedule(this)
     }
 
@@ -150,9 +154,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hideSystemUi() {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.setDecorFitsSystemWindows(window, true)
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
+            show(WindowInsetsCompat.Type.statusBars())
+            hide(WindowInsetsCompat.Type.navigationBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
     }
@@ -202,7 +207,7 @@ class TabletViewModel @Inject constructor(
     private val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private var reconnectJob: Job? = null
     private var callJob: Job? = null
-    private var nowPlayingJob: Job? = null
+    private var captivePortalNetwork: Network? = null
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             if (hasInternetNetwork()) handleNetworkAvailable()
@@ -211,6 +216,10 @@ class TabletViewModel @Inject constructor(
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
             if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)) {
                 _ui.update { it.copy(connected = false) }
+                if (captivePortalNetwork != network) {
+                    captivePortalNetwork = network
+                    openHospitalLogin()
+                }
                 viewModelScope.launch {
                     diagnostics.logRateLimited("wifi_captive_portal", "Hospital Wi-Fi requires portal authentication")
                 }
@@ -218,10 +227,14 @@ class TabletViewModel @Inject constructor(
             }
             if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-            ) handleNetworkAvailable()
+            ) {
+                captivePortalNetwork = null
+                handleNetworkAvailable()
+            }
         }
 
         override fun onLost(network: Network) {
+            if (captivePortalNetwork == network) captivePortalNetwork = null
             viewModelScope.launch {
                 delay(500)
                 _ui.update { it.copy(connected = preferences.current().paired && hasInternetNetwork()) }
@@ -233,12 +246,7 @@ class TabletViewModel @Inject constructor(
         connectivityManager.registerDefaultNetworkCallback(networkCallback)
         viewModelScope.launch {
             playback.nowPlaying.collect { title ->
-                nowPlayingJob?.cancel()
                 _ui.update { it.copy(nowPlayingTitle = title) }
-                nowPlayingJob = launch {
-                    delay(4_000)
-                    _ui.update { it.copy(nowPlayingTitle = null) }
-                }
             }
         }
         viewModelScope.launch {
@@ -400,6 +408,39 @@ class TabletViewModel @Inject constructor(
         viewModelScope.launch { runCatching { syncRepository.syncNow() } }
     }
 
+    fun openWifiSettings() {
+        val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            Settings.Panel.ACTION_WIFI
+        } else {
+            Settings.ACTION_WIFI_SETTINGS
+        }
+        runCatching {
+            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure {
+            viewModelScope.launch {
+                diagnostics.log("wifi_settings_failed", it.message ?: "Unable to open Wi-Fi settings")
+            }
+        }
+    }
+
+    fun openHospitalLogin() {
+        val chromeIntent = Intent(Intent.ACTION_MAIN).apply {
+            component = ComponentName(
+                "com.android.chrome",
+                "org.chromium.chrome.browser.ChromeTabbedActivity"
+            )
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching {
+            context.startActivity(chromeIntent)
+        }.onFailure {
+            viewModelScope.launch {
+                diagnostics.log("hospital_login_failed", it.message ?: "Unable to open Chrome")
+            }
+        }
+    }
+
     fun setServerUrl(url: String) {
         viewModelScope.launch { preferences.setServerUrl(url) }
     }
@@ -410,8 +451,6 @@ class TabletViewModel @Inject constructor(
             if (state == "AWAY") {
                 playback.stop()
                 endCallLocally()
-                nowPlayingJob?.cancel()
-                _ui.update { it.copy(nowPlayingTitle = null) }
             }
             diagnostics.log("presence_changed", state)
             runDeviceRequest {
@@ -544,6 +583,13 @@ fun HomeScreen(ui: TabletUiState, viewModel: TabletViewModel) {
             ui.nowPlayingTitle?.let { title ->
                 NowPlayingBanner(title, Modifier.align(Alignment.TopCenter))
             }
+            Row(
+                modifier = Modifier.align(Alignment.TopEnd),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(onClick = viewModel::openWifiSettings) { Text("Wi-Fi") }
+                OutlinedButton(onClick = viewModel::openHospitalLogin) { Text("Chrome") }
+            }
         }
     }
     if (showPin || ui.adminOpen) AdminDialog(ui, viewModel) { showPin = false }
@@ -552,7 +598,7 @@ fun HomeScreen(ui: TabletUiState, viewModel: TabletViewModel) {
 @Composable
 private fun NowPlayingBanner(title: String, modifier: Modifier = Modifier) {
     Surface(
-        modifier = modifier.fillMaxWidth(0.72f).padding(top = 8.dp),
+        modifier = modifier.fillMaxWidth(0.50f).padding(top = 8.dp),
         shape = RoundedCornerShape(8.dp),
         color = Color(0xEE1C241F),
         shadowElevation = 6.dp

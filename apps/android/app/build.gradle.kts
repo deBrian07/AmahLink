@@ -28,8 +28,8 @@ android {
         applicationId = "com.amahlink.tablet"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 8
+        versionName = "1.0.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val serverUrl = localProperties.getProperty("AMAHLINK_SERVER_URL")
