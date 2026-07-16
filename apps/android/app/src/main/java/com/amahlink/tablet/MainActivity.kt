@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -99,6 +100,7 @@ data class TabletUiState(
     val inCall: Boolean = false,
     val quietHours: Boolean = NightModePolicy.isQuietHours(),
     val nightModeOverride: Boolean = false,
+    val nowPlayingTitle: String? = null,
     val adminOpen: Boolean = false
 )
 
@@ -200,6 +202,7 @@ class TabletViewModel @Inject constructor(
     private val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private var reconnectJob: Job? = null
     private var callJob: Job? = null
+    private var nowPlayingJob: Job? = null
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             if (hasInternetNetwork()) handleNetworkAvailable()
@@ -228,6 +231,16 @@ class TabletViewModel @Inject constructor(
 
     init {
         connectivityManager.registerDefaultNetworkCallback(networkCallback)
+        viewModelScope.launch {
+            playback.nowPlaying.collect { title ->
+                nowPlayingJob?.cancel()
+                _ui.update { it.copy(nowPlayingTitle = title) }
+                nowPlayingJob = launch {
+                    delay(4_000)
+                    _ui.update { it.copy(nowPlayingTitle = null) }
+                }
+            }
+        }
         viewModelScope.launch {
             preferences.settings.collect { settings ->
                 _ui.update {
@@ -397,6 +410,8 @@ class TabletViewModel @Inject constructor(
             if (state == "AWAY") {
                 playback.stop()
                 endCallLocally()
+                nowPlayingJob?.cancel()
+                _ui.update { it.copy(nowPlayingTitle = null) }
             }
             diagnostics.log("presence_changed", state)
             runDeviceRequest {
@@ -526,9 +541,33 @@ fun HomeScreen(ui: TabletUiState, viewModel: TabletViewModel) {
                     if (taps >= 5) showPin = true
                 }
             )
+            ui.nowPlayingTitle?.let { title ->
+                NowPlayingBanner(title, Modifier.align(Alignment.TopCenter))
+            }
         }
     }
     if (showPin || ui.adminOpen) AdminDialog(ui, viewModel) { showPin = false }
+}
+
+@Composable
+private fun NowPlayingBanner(title: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.fillMaxWidth(0.72f).padding(top = 8.dp),
+        shape = RoundedCornerShape(8.dp),
+        color = Color(0xEE1C241F),
+        shadowElevation = 6.dp
+    ) {
+        Text(
+            text = "♫  $title",
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+        )
+    }
 }
 
 @Composable
