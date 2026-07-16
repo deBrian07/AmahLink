@@ -7,6 +7,7 @@ import com.amahlink.tablet.data.remote.ApiFactory
 import com.amahlink.tablet.playback.PlaybackController
 import com.amahlink.tablet.admin.SystemControls
 import com.amahlink.tablet.admin.VolumeScheduleController
+import com.amahlink.tablet.domain.PresencePolicy
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -39,8 +40,12 @@ class CommandRepository @Inject constructor(
                 api.startCommand(auth, command.id)
                 when (command.type) {
                     "SYNC_NOW", "REFRESH_STATUS" -> syncRepository.syncNow()
-                    "PLAY_MEDIA_NOW" -> (command.payloadJson["mediaAssetId"] as? String)?.let { playback.playMediaAsset(it) }
+                    "PLAY_MEDIA_NOW" -> {
+                        requireInBed()
+                        (command.payloadJson["mediaAssetId"] as? String)?.let { playback.playMediaAsset(it) }
+                    }
                     "PLAY_PLAYLIST_NOW" -> {
+                        requireInBed()
                         val playlistId = command.payloadJson["playlistId"] as? String
                             ?: error("Playlist command requires playlistId")
                         playback.playPlaylist(playlistId, command.payloadJson["shuffle"] as? Boolean)
@@ -77,10 +82,17 @@ class CommandRepository @Inject constructor(
                             ?: error("Presence command requires presenceState")
                         require(state == "IN_BED" || state == "AWAY") { "Invalid presence state" }
                         preferences.setPresenceState(state)
+                        if (state == "AWAY") {
+                            playback.stop()
+                            onEndCall(null)
+                        }
                         heartbeatRepository.sendPresence(state)
                         heartbeatRepository.send()
                     }
-                    "START_CALL" -> (command.payloadJson["callId"] as? String)?.let { onIncomingCall(it) }
+                    "START_CALL" -> {
+                        requireInBed()
+                        (command.payloadJson["callId"] as? String)?.let { onIncomingCall(it) }
+                    }
                     "END_CALL" -> onEndCall(command.payloadJson["callId"] as? String)
                     "SET_NIGHT_MODE_OVERRIDE" -> {
                         val enabled = command.payloadJson["enabled"] as? Boolean
@@ -106,5 +118,9 @@ class CommandRepository @Inject constructor(
                 diagnostics.log("command_failed", "${command.type}: ${error.message}")
             }
         }
+    }
+
+    private suspend fun requireInBed() {
+        check(PresencePolicy.allowsAudio(preferences.current().presenceState)) { "Grandma is away from bed" }
     }
 }

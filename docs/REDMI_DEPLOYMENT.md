@@ -31,7 +31,7 @@ This does not provide remote shell access. The dashboard can call, sync, play, s
    cd apps/android
    ./gradlew clean testDebugUnitTest lintRelease assembleRelease
    cd ../..
-   scripts/create-release.sh 1.0.1
+   scripts/create-release.sh 1.0.2
    ```
 
 4. Factory-reset the Redmi. Device-owner provisioning only works on an unprovisioned device. During Android setup, do not add a Google/Xiaomi account and do not set a PIN, pattern, fingerprint, or face unlock.
@@ -42,7 +42,7 @@ This does not provide remote shell access. The dashboard can call, sync, play, s
 From the repository root:
 
 ```bash
-scripts/provision-redmi.sh releases/AmahLink-v1.0.1.apk
+scripts/provision-redmi.sh releases/AmahLink-v1.0.2.apk
 scripts/verify-redmi.sh
 ```
 
@@ -51,7 +51,7 @@ The provisioning script stops with an error unless the release package is runnin
 If HyperOS blocks `adb install` behind a Xiaomi-account requirement, copy the verified release APK to the tablet, open it from **Downloads**, approve the ordinary Android package installer, then run:
 
 ```bash
-AMAHLINK_PREINSTALLED=1 scripts/provision-redmi.sh releases/AmahLink-v1.0.1.apk
+AMAHLINK_PREINSTALLED=1 scripts/provision-redmi.sh releases/AmahLink-v1.0.2.apk
 scripts/verify-redmi.sh
 ```
 

@@ -9,6 +9,7 @@ import com.amahlink.tablet.domain.NightModePolicy
 import com.amahlink.tablet.domain.DailyWindowPolicy
 import com.amahlink.tablet.domain.PlaybackKind
 import com.amahlink.tablet.domain.PlaybackPriority
+import com.amahlink.tablet.domain.PresencePolicy
 import com.amahlink.tablet.domain.RemoteMediaVersion
 import com.amahlink.tablet.domain.RetryPolicy
 import com.amahlink.tablet.domain.ScheduleCalculator
@@ -21,6 +22,13 @@ import java.time.Instant
 import kotlin.random.Random
 
 class DomainLogicTest {
+    @Test
+    fun audioIsAllowedOnlyWhenGrandmaIsInBed() {
+        assertTrue(PresencePolicy.allowsAudio("IN_BED"))
+        assertFalse(PresencePolicy.allowsAudio("AWAY"))
+        assertFalse(PresencePolicy.allowsAudio("UNKNOWN"))
+    }
+
     @Test
     fun playlistOrderPreservesOrderUnlessShuffleIsRequested() {
         val tracks = (1..20).toList()

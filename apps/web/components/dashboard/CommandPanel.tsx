@@ -1,7 +1,7 @@
 "use client";
 
 import type { MediaAsset, Playlist } from "@prisma/client";
-import { BedDouble, DoorOpen, Moon, Pause, Phone, Play, RefreshCw, RotateCcw, Square, Sun, Volume2 } from "lucide-react";
+import { BedDouble, DoorOpen, Moon, Pause, Phone, Play, RefreshCw, Square, Sun, Volume2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "./api";
 
@@ -48,6 +48,7 @@ export function CommandPanel({
   ], [media, playlists]);
   const [target, setTarget] = useState(choices[0]?.value ?? "");
   const [playlistMode, setPlaylistMode] = useState<"ORDERED" | "SHUFFLE">("ORDERED");
+  const [playbackPaused, setPlaybackPaused] = useState(false);
   const [message, setMessage] = useState("");
   const [pendingOverride, setPendingOverride] = useState<boolean | null>(null);
   const [nightStart, setNightStart] = useState(minutesToInput(nightModeStartMinutes));
@@ -128,10 +129,21 @@ export function CommandPanel({
     });
   }
 
-  function playSelected() {
+  async function playSelected() {
     const [kind, id] = target.split(":");
     if (!id) return setMessage("Add a video, audio message, or song first.");
-    void command(kind === "playlist" ? "PLAY_PLAYLIST_NOW" : "PLAY_MEDIA_NOW", kind === "playlist" ? { playlistId: id, shuffle: playlistMode === "SHUFFLE" } : { mediaAssetId: id });
+    if (await command(kind === "playlist" ? "PLAY_PLAYLIST_NOW" : "PLAY_MEDIA_NOW", kind === "playlist" ? { playlistId: id, shuffle: playlistMode === "SHUFFLE" } : { mediaAssetId: id })) {
+      setPlaybackPaused(false);
+    }
+  }
+
+  async function togglePlayback() {
+    const nextPaused = !playbackPaused;
+    if (await command(nextPaused ? "PAUSE" : "RESUME")) setPlaybackPaused(nextPaused);
+  }
+
+  async function stopPlayback() {
+    if (await command("STOP")) setPlaybackPaused(false);
   }
 
   return (
@@ -142,7 +154,7 @@ export function CommandPanel({
       <button
         type="button"
         onClick={onStartCall}
-        disabled={!deviceId}
+        disabled={!deviceId || presenceState !== "IN_BED"}
         className="mt-5 flex min-h-16 w-full items-center justify-center gap-3 rounded-md bg-[#256a5b] px-5 py-4 text-lg font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
       >
         <Phone size={24} /> Call Grandma
@@ -180,7 +192,7 @@ export function CommandPanel({
             {choices.length === 0 ? <option value="">No media added yet</option> : null}
             {choices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
           </select>
-          <button type="button" onClick={playSelected} disabled={!target || !deviceId} className="flex min-h-12 items-center justify-center gap-2 rounded-md bg-[#1c241f] px-5 font-semibold text-white disabled:opacity-45">
+          <button type="button" onClick={() => void playSelected()} disabled={!target || !deviceId || presenceState !== "IN_BED"} className="flex min-h-12 items-center justify-center gap-2 rounded-md bg-[#1c241f] px-5 font-semibold text-white disabled:opacity-45">
             <Play size={19} /> Play now
           </button>
         </div>
@@ -193,9 +205,8 @@ export function CommandPanel({
       </div>
 
       <div className="mt-5 flex flex-wrap gap-2 border-t border-[#e4ebe5] pt-4">
-        <Control icon={<Pause size={18} />} label="Pause" onClick={() => command("PAUSE")} disabled={!deviceId} />
-        <Control icon={<RotateCcw size={18} />} label="Resume" onClick={() => command("RESUME")} disabled={!deviceId} />
-        <Control icon={<Square size={17} />} label="Stop" onClick={() => command("STOP")} disabled={!deviceId} danger />
+        <Control icon={playbackPaused ? <Play size={18} /> : <Pause size={18} />} label={playbackPaused ? "Resume" : "Pause"} onClick={() => void togglePlayback()} disabled={!deviceId} />
+        <Control icon={<Square size={17} />} label="Stop" onClick={() => void stopPlayback()} disabled={!deviceId} danger />
         <Control icon={<RefreshCw size={18} />} label="Sync" onClick={() => command("SYNC_NOW")} disabled={!deviceId} />
         <Control
           icon={effectiveOverride ? <Moon size={18} /> : <Sun size={18} />}

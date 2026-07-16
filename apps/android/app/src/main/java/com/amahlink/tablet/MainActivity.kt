@@ -65,6 +65,7 @@ import com.amahlink.tablet.playback.PlaybackController
 import com.amahlink.tablet.playback.ScheduleAlarmManager
 import com.amahlink.tablet.playback.WebRtcCallController
 import com.amahlink.tablet.domain.NightModePolicy
+import com.amahlink.tablet.domain.PresencePolicy
 import com.amahlink.tablet.sync.CommandRepository
 import com.amahlink.tablet.sync.Diagnostics
 import com.amahlink.tablet.sync.HeartbeatRepository
@@ -329,6 +330,11 @@ class TabletViewModel @Inject constructor(
         if (callJob?.isActive == true && _ui.value.activeCallId == callId) return
         callJob?.cancel()
         callJob = viewModelScope.launch {
+            if (!PresencePolicy.allowsAudio(preferences.current().presenceState)) {
+                diagnostics.log("call_skipped", "Grandma is away from bed")
+                _ui.update { it.copy(incomingCallId = null) }
+                return@launch
+            }
             _ui.update { it.copy(inCall = true, incomingCallId = null, activeCallId = callId) }
             diagnostics.log("call_answering", callId)
             var attempts = 0
@@ -364,11 +370,17 @@ class TabletViewModel @Inject constructor(
     }
 
     fun playMedia(mediaAssetId: String) {
-        viewModelScope.launch { playback.playMediaAsset(mediaAssetId) }
+        viewModelScope.launch {
+            if (PresencePolicy.allowsAudio(preferences.current().presenceState)) playback.playMediaAsset(mediaAssetId)
+            else diagnostics.log("playback_skipped", "Grandma is away from bed")
+        }
     }
 
     fun playPlaylist(playlistId: String) {
-        viewModelScope.launch { playback.playPlaylist(playlistId) }
+        viewModelScope.launch {
+            if (PresencePolicy.allowsAudio(preferences.current().presenceState)) playback.playPlaylist(playlistId)
+            else diagnostics.log("playback_skipped", "Grandma is away from bed")
+        }
     }
 
     fun syncNow() {
@@ -382,6 +394,10 @@ class TabletViewModel @Inject constructor(
     fun setPresence(state: String) {
         viewModelScope.launch {
             preferences.setPresenceState(state)
+            if (state == "AWAY") {
+                playback.stop()
+                endCallLocally()
+            }
             diagnostics.log("presence_changed", state)
             runDeviceRequest {
                 heartbeatRepository.sendPresence(state)
