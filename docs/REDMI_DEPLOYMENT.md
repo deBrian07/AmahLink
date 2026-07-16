@@ -7,8 +7,8 @@ This is the final one-time setup for the hospital tablet. Do not hand over the t
 When AmahLink is installed as the Android device owner, it:
 
 - opens after a reboot;
-- stays in lock-task kiosk mode;
-- removes the lock screen and blocks accidental exit or uninstall;
+- stays as the device-owner default Home app and reopens after reboot or Home;
+- removes the lock screen and blocks uninstall while retaining Wi-Fi and browser access;
 - keeps Wi-Fi and the app awake while plugged in;
 - automatically grants camera, microphone, and notification permissions;
 - uses a watchdog alarm to reopen the activity if it is unexpectedly removed;
@@ -31,7 +31,7 @@ This does not provide remote shell access. The dashboard can call, sync, play, s
    cd apps/android
    ./gradlew clean testDebugUnitTest lintRelease assembleRelease
    cd ../..
-   scripts/create-release.sh 1.0.3
+   scripts/create-release.sh 1.0.7
    ```
 
 4. Factory-reset the Redmi. Device-owner provisioning only works on an unprovisioned device. During Android setup, do not add a Google/Xiaomi account and do not set a PIN, pattern, fingerprint, or face unlock.
@@ -42,7 +42,7 @@ This does not provide remote shell access. The dashboard can call, sync, play, s
 From the repository root:
 
 ```bash
-scripts/provision-redmi.sh releases/AmahLink-v1.0.3.apk
+scripts/provision-redmi.sh releases/AmahLink-v1.0.7.apk
 scripts/verify-redmi.sh
 ```
 
@@ -51,11 +51,11 @@ The provisioning script stops with an error unless the release package is runnin
 If HyperOS blocks `adb install` behind a Xiaomi-account requirement, copy the verified release APK to the tablet, open it from **Downloads**, approve the ordinary Android package installer, then run:
 
 ```bash
-AMAHLINK_PREINSTALLED=1 scripts/provision-redmi.sh releases/AmahLink-v1.0.3.apk
+AMAHLINK_PREINSTALLED=1 scripts/provision-redmi.sh releases/AmahLink-v1.0.7.apk
 scripts/verify-redmi.sh
 ```
 
-The script still rejects a debuggable build, configures device-owner kiosk mode, enables system-brightness control, and runs the same foreground checks.
+The script still rejects a debuggable build, configures device-owner Home mode, enables system-brightness control, and runs the same foreground checks.
 
 ## Redmi And Hospital Wi-Fi Settings
 
@@ -66,6 +66,8 @@ Before disconnecting USB:
 3. Save the hospital Wi-Fi with auto-connect enabled. For that network, use the tablet device MAC instead of a randomized MAC if hospital IT can allowlist it.
 4. Ask hospital IT to exempt the tablet MAC from the captive portal or issue a long-lived managed-device login. Do not depend on browser form automation: portal pages, credentials, consent prompts, and certificates can change, and Android deliberately isolates captive-portal sign-in.
 5. Confirm hardware volume keys still adjust call and media volume while AmahLink is in kiosk mode.
+
+AmahLink uses a soft kiosk because Android intentionally disables Quick Settings in hard lock-task mode. The Android status bar remains visible; swipe down from its top-right edge to reach Wi-Fi controls. The two small controls at the top right of AmahLink also open the Wi-Fi panel and Chrome directly. **Chrome** resumes its existing task and tab instead of creating another tab. When Android reports a new captive network, AmahLink brings Chrome forward once so the saved hospital-login tab can be used. After login, pressing Home returns to AmahLink because it is the managed Home app.
 
 The dashboard's volume and brightness sliders control Android system settings. Its optional daily volume window also runs offline and restores the prior volume at the end of the configured period. Test immediate volume, immediate brightness, scheduled volume entry, and scheduled volume restoration before handoff.
 
@@ -97,11 +99,12 @@ Run these tests on the actual Redmi, not only the emulator:
 4. Upload a short video and audio file, sync, then disable Wi-Fi and confirm both play locally.
 5. Create a schedule five minutes ahead, disable Wi-Fi, and confirm it starts from local storage.
 6. Restore Wi-Fi and confirm heartbeat and sync recover without reopening AmahLink.
-7. Reboot while plugged in. Do not touch the screen. Confirm AmahLink opens in kiosk mode, remains paired, reconnects, and resumes heartbeat.
+7. Reboot while plugged in. Do not touch the screen. Confirm AmahLink opens as Home, remains paired, reconnects, and resumes heartbeat.
 8. Leave it running and charging for at least 48 hours. Check Railway status several times and complete at least one call each day.
 9. Temporarily change the emulator/device clock around 20:00 and 08:45, or run a final overnight test, and verify the black screen enters and exits without unlocking.
 10. From the dashboard, change system volume and brightness and confirm both on the Redmi. Enable a short daily volume window and confirm it applies and restores the prior volume.
 11. Run `scripts/verify-redmi.sh` once more immediately before handoff.
+12. Swipe down from the top-right, open Wi-Fi, then return to AmahLink. Open **Chrome**, confirm it loads, and press Home to confirm AmahLink returns immediately.
 
 Any failure blocks hospital deployment. Save Android `logcat`, Railway logs, exact steps, and timestamps, fix the cause, and restart the complete checklist.
 

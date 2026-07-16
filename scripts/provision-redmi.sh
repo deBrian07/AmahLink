@@ -76,12 +76,14 @@ TOP_ACTIVITY="$(grep -m1 -E 'topResumedActivity|mResumedActivity' <<<"$ACTIVITY_
 grep -Fq "$ADMIN_CLASS" <<<"$OWNER_OUTPUT" || fail "AmahLink is not registered as device owner."
 [[ -n "$PID" ]] || fail "AmahLink did not remain running after launch."
 grep -Fq "$PACKAGE" <<<"$TOP_ACTIVITY" || fail "AmahLink is not the foreground activity."
-grep -Fq "mLockTaskModeState=LOCKED" <<<"$ACTIVITY_OUTPUT" || fail "AmahLink did not enter locked kiosk mode."
+HOME_OUTPUT="$(adb_cmd -s "$SERIAL" shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME 2>/dev/null || true)"
+grep -Fq "$PACKAGE/.MainActivity" <<<"$HOME_OUTPUT" || fail "AmahLink is not the device's Home app."
+grep -Fq "mLockTaskModeState=NONE" <<<"$ACTIVITY_OUTPUT" || fail "Hard lock-task mode is still active and would block Wi-Fi Quick Settings."
 
 printf '\nProvisioning checks passed.\n'
 printf '  Model: %s\n' "$MODEL"
 printf '  Android API: %s\n' "$API"
 printf '  AmahLink PID: %s\n' "$PID"
 printf '  Device owner: yes\n'
-printf '  Foreground kiosk: yes\n'
+printf '  Foreground Home kiosk: yes\n'
 printf '\nLeave USB connected and complete the physical acceptance checklist in docs/REDMI_DEPLOYMENT.md.\n'
