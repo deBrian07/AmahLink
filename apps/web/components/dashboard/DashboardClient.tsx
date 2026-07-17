@@ -130,7 +130,7 @@ export function DashboardClient({
         {view === "media" ? (
           <div className="grid gap-5 lg:grid-cols-[0.78fr_1.22fr]">
             <MediaUploader deviceId={device?.id ?? null} onUploaded={reload} />
-            <MediaLibrary media={media} playlists={playlists} states={states} onChanged={reload} />
+            <MediaLibrary media={media} states={states} onChanged={reload} />
           </div>
         ) : null}
 
