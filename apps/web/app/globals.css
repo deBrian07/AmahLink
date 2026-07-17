@@ -32,6 +32,25 @@ textarea {
   font: inherit;
 }
 
+.audio-wave-bar {
+  opacity: 0.55;
+  transform: scaleY(0.45);
+}
+
+.audio-wave-bar.is-active {
+  animation: audio-wave 900ms ease-in-out infinite alternate;
+  opacity: 1;
+}
+
+@keyframes audio-wave {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
 .dashboard-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
