@@ -1,9 +1,11 @@
 import { createScheduleSchema } from "@amahlink/validation";
+import { Prisma } from "@prisma/client";
 import { audit } from "@/lib/audit";
 import { requireUser, requireUserForMutation } from "@/lib/auth";
 import { bumpManifest } from "@/lib/manifest";
-import { handleRouteError, ok } from "@/lib/json";
+import { fail, handleRouteError, ok } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
+import { schedulesConflict } from "@/lib/schedule-conflicts";
 
 function scheduleData(body: ReturnType<typeof createScheduleSchema.parse>) {
   return {
@@ -31,7 +33,13 @@ export async function POST(request: Request) {
   try {
     const user = await requireUserForMutation();
     const body = createScheduleSchema.parse(await request.json());
-    const schedule = await prisma.schedule.create({ data: scheduleData(body) });
+    const candidate = scheduleData(body);
+    const schedule = await prisma.$transaction(async (tx) => {
+      const existing = await tx.schedule.findMany({ where: { deviceId: body.deviceId, enabled: true } });
+      if (existing.some((item) => schedulesConflict(candidate, item))) return null;
+      return tx.schedule.create({ data: candidate });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    if (!schedule) return fail("That time already has a schedule. Delete it before adding another.", 409);
     await bumpManifest([body.deviceId]);
     await audit({ action: "CREATE_SCHEDULE", userId: user.id, deviceId: body.deviceId, metadata: { scheduleId: schedule.id } });
     return ok({ schedule });

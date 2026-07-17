@@ -3,8 +3,9 @@ import { Prisma } from "@prisma/client";
 import { audit } from "@/lib/audit";
 import { requireUser, requireUserForMutation } from "@/lib/auth";
 import { bumpManifest } from "@/lib/manifest";
-import { handleRouteError, ok } from "@/lib/json";
+import { fail, handleRouteError, ok } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
+import { schedulesConflict } from "@/lib/schedule-conflicts";
 
 function normalize(body: ReturnType<typeof updateScheduleSchema.parse>): Prisma.ScheduleUpdateInput {
   const data: Prisma.ScheduleUpdateInput = {};
@@ -46,11 +47,33 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     const user = await requireUserForMutation();
     const { id } = await context.params;
     const body = updateScheduleSchema.parse(await request.json());
-    const existing = await prisma.schedule.findUniqueOrThrow({ where: { id } });
-    const schedule = await prisma.schedule.update({ where: { id }, data: normalize(body) });
-    await bumpManifest([schedule.deviceId, existing.deviceId]);
-    await audit({ action: "UPDATE_SCHEDULE", userId: user.id, deviceId: schedule.deviceId, metadata: { scheduleId: id } });
-    return ok({ schedule });
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.schedule.findUniqueOrThrow({ where: { id } });
+      const candidate = {
+        ...existing,
+        deviceId: body.deviceId ?? existing.deviceId,
+        scheduleType: body.scheduleType ?? existing.scheduleType,
+        localTime: body.localTime ?? existing.localTime,
+        timezone: body.timezone ?? existing.timezone,
+        daysOfWeek: body.daysOfWeek ?? existing.daysOfWeek,
+        startDate: body.startDate ? new Date(body.startDate) : existing.startDate,
+        endDate: body.endDate ? new Date(body.endDate) : existing.endDate,
+        oneTimeAt: body.oneTimeAt ? new Date(body.oneTimeAt) : existing.oneTimeAt,
+        enabled: body.enabled ?? existing.enabled
+      };
+      if (candidate.enabled) {
+        const others = await tx.schedule.findMany({
+          where: { deviceId: candidate.deviceId, enabled: true, id: { not: id } }
+        });
+        if (others.some((item) => schedulesConflict(candidate, item))) return null;
+      }
+      const schedule = await tx.schedule.update({ where: { id }, data: normalize(body) });
+      return { schedule, previousDeviceId: existing.deviceId };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    if (!result) return fail("That time already has a schedule. Delete it before adding another.", 409);
+    await bumpManifest([result.schedule.deviceId, result.previousDeviceId]);
+    await audit({ action: "UPDATE_SCHEDULE", userId: user.id, deviceId: result.schedule.deviceId, metadata: { scheduleId: id } });
+    return ok({ schedule: result.schedule });
   } catch (error) {
     return handleRouteError(error);
   }

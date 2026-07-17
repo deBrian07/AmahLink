@@ -17,26 +17,30 @@ export function SchedulePanel({ devices, media, playlists, schedules, onChanged 
     if (!devices[0]) return setMessage("Pair a tablet first.");
     if (!target) return setMessage("Add media first.");
     const [kind, id] = target.split(":");
-    await apiFetch("/api/schedules", {
-      method: "POST",
-      body: JSON.stringify({
-        title,
-        deviceId: devices[0].id,
-        mediaAssetId: kind === "media" ? id : undefined,
-        playlistId: kind === "playlist" ? id : undefined,
-        scheduleType: "DAILY",
-        localTime: time,
-        timezone: "Asia/Taipei",
-        daysOfWeek: [],
-        enabled: true,
-        volume: 0.8,
-        repeatCount: 1,
-        latePlaybackMinutes: 30,
-        priority: 50
-      })
-    });
-    setMessage("Schedule created.");
-    onChanged();
+    try {
+      await apiFetch("/api/schedules", {
+        method: "POST",
+        body: JSON.stringify({
+          title,
+          deviceId: devices[0].id,
+          mediaAssetId: kind === "media" ? id : undefined,
+          playlistId: kind === "playlist" ? id : undefined,
+          scheduleType: "DAILY",
+          localTime: time,
+          timezone: "Asia/Taipei",
+          daysOfWeek: [],
+          enabled: true,
+          volume: 0.8,
+          repeatCount: 1,
+          latePlaybackMinutes: 30,
+          priority: 50
+        })
+      });
+      setMessage("Schedule created.");
+      onChanged();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to create schedule.");
+    }
   }
 
   async function deleteSchedule(schedule: Schedule) {
