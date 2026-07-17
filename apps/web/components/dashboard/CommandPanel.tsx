@@ -1,11 +1,12 @@
 "use client";
 
 import type { MediaAsset, Playlist } from "@prisma/client";
-import { BedDouble, DoorOpen, Moon, Pause, Phone, Play, RefreshCw, Square, Sun, Volume2 } from "lucide-react";
+import { BedDouble, DoorOpen, Folder, Moon, Pause, Phone, Play, RefreshCw, Square, Sun, Volume2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { buildPlaybackFolders } from "@/lib/playback-folders";
 import { apiFetch } from "./api";
 
-type PlaylistChoice = Playlist & { items?: Array<{ id: string }> };
+type PlaylistChoice = Playlist & { items?: Array<{ id: string; mediaAsset: MediaAsset }> };
 
 export function CommandPanel({
   deviceId,
@@ -42,11 +43,10 @@ export function CommandPanel({
   presenceState: "UNKNOWN" | "IN_BED" | "AWAY";
   onStartCall: () => void;
 }) {
-  const choices = useMemo(() => [
-    ...media.filter((item) => item.activeVersionId).map((item) => ({ value: `media:${item.id}`, label: item.title })),
-    ...playlists.map((item) => ({ value: `playlist:${item.id}`, label: `${item.title}${item.items ? ` (${item.items.length} tracks)` : ""}` }))
-  ], [media, playlists]);
-  const [target, setTarget] = useState(choices[0]?.value ?? "");
+  const folders = useMemo(() => buildPlaybackFolders(media, playlists), [media, playlists]);
+  const [folderId, setFolderId] = useState(folders[0]?.id ?? "");
+  const selectedFolder = folders.find((folder) => folder.id === folderId) ?? folders[0];
+  const [target, setTarget] = useState(selectedFolder?.files[0]?.value ?? "");
   const [playlistMode, setPlaylistMode] = useState<"ORDERED" | "SHUFFLE">("ORDERED");
   const [playbackPaused, setPlaybackPaused] = useState(false);
   const [message, setMessage] = useState("");
@@ -60,6 +60,14 @@ export function CommandPanel({
   const [scheduledVolumeEnd, setScheduledVolumeEnd] = useState(minutesToInput(volumeScheduleEndMinutes));
   const [scheduledVolume, setScheduledVolume] = useState(Math.round(volumeScheduleLevel * 100));
   const effectiveOverride = pendingOverride ?? nightModeOverride;
+
+  useEffect(() => {
+    if (!folders.some((folder) => folder.id === folderId)) setFolderId(folders[0]?.id ?? "");
+  }, [folderId, folders]);
+
+  useEffect(() => {
+    if (!selectedFolder?.files.some((file) => file.value === target)) setTarget(selectedFolder?.files[0]?.value ?? "");
+  }, [selectedFolder, target]);
 
   useEffect(() => {
     if (pendingOverride === nightModeOverride) setPendingOverride(null);
@@ -182,17 +190,32 @@ export function CommandPanel({
 
       <div className="mt-5">
         <label htmlFor="play-now" className="text-sm font-semibold">Play something now</label>
-        <div className="mt-2 grid gap-2 sm:grid-cols-[1fr_auto]">
-          <select id="play-now" value={target} onChange={(event) => {
-            const next = event.target.value;
-            setTarget(next);
-            const playlist = playlists.find((item) => `playlist:${item.id}` === next);
-            if (playlist) setPlaylistMode(playlist.shuffle ? "SHUFFLE" : "ORDERED");
-          }} className="min-h-12 rounded-md border border-[#cfd9d1] bg-white px-3">
-            {choices.length === 0 ? <option value="">No media added yet</option> : null}
-            {choices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
-          </select>
-          <button type="button" onClick={() => void playSelected()} disabled={!target || !deviceId || presenceState !== "IN_BED"} className="flex min-h-12 items-center justify-center gap-2 rounded-md bg-[#1c241f] px-5 font-semibold text-white disabled:opacity-45">
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          <label className="grid gap-1 text-xs font-semibold text-[#66736b]">
+            Folder
+            <span className="relative">
+              <Folder size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#66736b]" />
+              <select id="play-now" value={selectedFolder?.id ?? ""} onChange={(event) => {
+                const nextFolder = folders.find((folder) => folder.id === event.target.value);
+                setFolderId(event.target.value);
+                setTarget(nextFolder?.files[0]?.value ?? "");
+                if (nextFolder?.playlistId) setPlaylistMode(nextFolder.defaultShuffle ? "SHUFFLE" : "ORDERED");
+              }} className="min-h-12 w-full rounded-md border border-[#cfd9d1] bg-white pl-10 pr-3 text-base text-[#1c241f]">
+                {folders.length === 0 ? <option value="">No media added yet</option> : null}
+                {folders.map((folder) => <option key={folder.id} value={folder.id}>{folder.label}</option>)}
+              </select>
+            </span>
+          </label>
+          <label className="grid gap-1 text-xs font-semibold text-[#66736b]">
+            File
+            <select value={target} onChange={(event) => setTarget(event.target.value)} disabled={!selectedFolder} className="min-h-12 rounded-md border border-[#cfd9d1] bg-white px-3 text-base text-[#1c241f] disabled:opacity-45">
+              {!selectedFolder ? <option value="">Choose a folder first</option> : null}
+              {selectedFolder?.files.map((file) => <option key={file.value} value={file.value}>{file.label}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="mt-2">
+          <button type="button" onClick={() => void playSelected()} disabled={!target || !deviceId || presenceState !== "IN_BED"} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-[#1c241f] px-5 font-semibold text-white disabled:opacity-45">
             <Play size={19} /> Play now
           </button>
         </div>

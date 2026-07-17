@@ -45,7 +45,7 @@ export function DashboardClient({
   const [calling, setCalling] = useState(false);
   const closeCall = useCallback(() => setCalling(false), []);
   const device = devices[0] ?? null;
-  const reload = () => window.location.reload();
+  const reload = () => router.refresh();
 
   useEffect(() => {
     if (calling) return;
@@ -129,7 +129,7 @@ export function DashboardClient({
 
         {view === "media" ? (
           <div className="grid gap-5 lg:grid-cols-[0.78fr_1.22fr]">
-            <MediaUploader onUploaded={reload} />
+            <MediaUploader deviceId={device?.id ?? null} onUploaded={reload} />
             <MediaLibrary media={media} playlists={playlists} states={states} onChanged={reload} />
           </div>
         ) : null}

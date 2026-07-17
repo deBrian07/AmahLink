@@ -1,8 +1,8 @@
 "use client";
 
 import type { MediaType } from "@prisma/client";
-import { Camera, Mic, Upload, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { Camera, Check, Mic, RotateCcw, Upload, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch, sha256Hex } from "./api";
 
 const mimeByType: Record<MediaType, string> = {
@@ -12,7 +12,12 @@ const mimeByType: Record<MediaType, string> = {
   IMAGE: "image/png"
 };
 
-export function MediaUploader({ onUploaded }: { onUploaded: () => void }) {
+function recordingExtension(mimeType: string, mediaType: MediaType) {
+  if (mimeType.includes("mp4")) return mediaType === "VIDEO" ? "mp4" : "m4a";
+  return "webm";
+}
+
+export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | null; onUploaded: () => void }) {
   const [title, setTitle] = useState("");
   const [mediaType, setMediaType] = useState<MediaType>("VIDEO");
   const [busy, setBusy] = useState(false);
@@ -20,8 +25,26 @@ export function MediaUploader({ onUploaded }: { onUploaded: () => void }) {
   const [recording, setRecording] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [recordedBlob, setRecordedBlob] = useState<Blob | null>(null);
+  const [liveStream, setLiveStream] = useState<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const livePreviewRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    if (livePreviewRef.current) livePreviewRef.current.srcObject = liveStream;
+  }, [liveStream]);
+
+  useEffect(() => () => {
+    liveStream?.getTracks().forEach((track) => track.stop());
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  }, [liveStream, previewUrl]);
+
+  function clearRecording() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    setRecordedBlob(null);
+    setMessage("");
+  }
 
   async function upload(file: Blob, fileName: string, mimeType: string) {
     if (!title.trim()) {
@@ -43,7 +66,18 @@ export function MediaUploader({ onUploaded }: { onUploaded: () => void }) {
         method: "POST",
         body: JSON.stringify({ uploadId: presign.uploadId, title, sha256: await sha256Hex(file) })
       });
-      setMessage("Saved.");
+      if (deviceId) {
+        try {
+          await apiFetch(`/api/devices/${deviceId}/commands`, {
+            method: "POST",
+            headers: { "idempotency-key": `upload-sync-${presign.uploadId}` },
+            body: JSON.stringify({ type: "SYNC_NOW", payload: {} })
+          });
+        } catch {
+          // The tablet also polls automatically, so a missed immediate command is recoverable.
+        }
+      }
+      setMessage("Saved. Tablet sync requested.");
       setTitle("");
       setRecordedBlob(null);
       if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -61,25 +95,36 @@ export function MediaUploader({ onUploaded }: { onUploaded: () => void }) {
       setMessage("This browser cannot record directly. Use file upload instead.");
       return;
     }
-    setMediaType(kind);
-    const stream = await navigator.mediaDevices.getUserMedia({ video: kind === "VIDEO", audio: true });
-    chunksRef.current = [];
-    const recorder = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported(mimeByType[kind]) ? mimeByType[kind] : undefined });
-    recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) chunksRef.current.push(event.data);
-    };
-    recorder.onstop = () => {
-      stream.getTracks().forEach((track) => track.stop());
-      const blob = new Blob(chunksRef.current, { type: recorder.mimeType || mimeByType[kind] });
-      setRecordedBlob(blob);
-      const url = URL.createObjectURL(blob);
-      setPreviewUrl(url);
-      setRecording(false);
-    };
-    recorderRef.current = recorder;
-    recorder.start();
-    setRecording(true);
-    setMessage("Recording...");
+    let stream: MediaStream | null = null;
+    try {
+      clearRecording();
+      setMediaType(kind);
+      const acquiredStream = await navigator.mediaDevices.getUserMedia({ video: kind === "VIDEO", audio: true });
+      stream = acquiredStream;
+      setLiveStream(acquiredStream);
+      chunksRef.current = [];
+      const recorder = new MediaRecorder(acquiredStream, { mimeType: MediaRecorder.isTypeSupported(mimeByType[kind]) ? mimeByType[kind] : undefined });
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        acquiredStream.getTracks().forEach((track) => track.stop());
+        setLiveStream(null);
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || mimeByType[kind] });
+        setRecordedBlob(blob);
+        setPreviewUrl(URL.createObjectURL(blob));
+        setRecording(false);
+        setMessage("Preview your recording, then save it.");
+      };
+      recorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+      setMessage("Recording now...");
+    } catch (error) {
+      stream?.getTracks().forEach((track) => track.stop());
+      setLiveStream(null);
+      setMessage(error instanceof Error ? error.message : "Camera or microphone access failed.");
+    }
   }
 
   function stopRecording() {
@@ -91,7 +136,7 @@ export function MediaUploader({ onUploaded }: { onUploaded: () => void }) {
       <h2 className="text-xl font-semibold">Record or upload</h2>
       <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
         <input className="rounded-md border border-[#cfd9d1] px-3 py-3" placeholder="Title, for example Goodnight Message" value={title} onChange={(event) => setTitle(event.target.value)} />
-        <select className="rounded-md border border-[#cfd9d1] px-3 py-3" value={mediaType} onChange={(event) => setMediaType(event.target.value as MediaType)}>
+        <select disabled={busy || recording} className="rounded-md border border-[#cfd9d1] px-3 py-3 disabled:opacity-50" value={mediaType} onChange={(event) => setMediaType(event.target.value as MediaType)}>
           <option value="VIDEO">Video</option>
           <option value="AUDIO">Audio message</option>
           <option value="MUSIC">Music</option>
@@ -123,15 +168,25 @@ export function MediaUploader({ onUploaded }: { onUploaded: () => void }) {
           />
         </label>
       </div>
+      {recording && mediaType === "VIDEO" ? (
+        <div className="mt-4 overflow-hidden rounded-md bg-black">
+          <video ref={livePreviewRef} className="max-h-80 w-full object-contain" autoPlay muted playsInline />
+        </div>
+      ) : null}
       {previewUrl ? (
-        <div className="mt-4 rounded-md bg-black p-2">
-          {mediaType === "VIDEO" ? <video className="max-h-72 w-full" controls src={previewUrl} /> : <audio className="w-full" controls src={previewUrl} />}
-          <div className="mt-3 flex gap-3">
-            <button type="button" disabled={busy || !recordedBlob} onClick={() => recordedBlob && upload(recordedBlob, `${title || "recording"}.${mediaType === "VIDEO" ? "webm" : "webm"}`, recordedBlob.type || mimeByType[mediaType])} className="rounded-md bg-white px-4 py-2 font-semibold text-black">
-              Save recording
+        <div className="mt-4 rounded-md border border-[#dbe4dc] bg-[#f8faf8] p-3">
+          <p className="mb-3 text-sm font-semibold">Preview recording</p>
+          {mediaType === "VIDEO" ? <video className="max-h-80 w-full rounded-md bg-black" controls playsInline src={previewUrl} /> : <audio className="w-full" controls src={previewUrl} />}
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button type="button" disabled={busy || !recordedBlob} onClick={() => {
+              if (!recordedBlob) return;
+              const mimeType = recordedBlob.type || mimeByType[mediaType];
+              void upload(recordedBlob, `${title || "recording"}.${recordingExtension(mimeType, mediaType)}`, mimeType);
+            }} className="flex min-h-11 items-center justify-center gap-2 rounded-md bg-[#256a5b] px-4 font-semibold text-white disabled:opacity-50">
+              <Check size={18} /> Save
             </button>
-            <button type="button" onClick={() => { setRecordedBlob(null); setPreviewUrl(null); }} className="rounded-md border border-white/50 px-4 py-2 font-semibold text-white">
-              Re-record
+            <button type="button" onClick={() => { clearRecording(); void startRecording(mediaType === "VIDEO" ? "VIDEO" : "AUDIO"); }} className="flex min-h-11 items-center justify-center gap-2 rounded-md border border-[#cfd9d1] bg-white px-4 font-semibold">
+              <RotateCcw size={18} /> Re-record
             </button>
           </div>
         </div>
