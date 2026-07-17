@@ -1,7 +1,7 @@
 "use client";
 
 import type { Device, MediaAsset, Playlist, Schedule } from "@prisma/client";
-import { CalendarPlus } from "lucide-react";
+import { CalendarPlus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { apiFetch } from "./api";
 
@@ -10,6 +10,7 @@ export function SchedulePanel({ devices, media, playlists, schedules, onChanged 
   const [time, setTime] = useState("20:30");
   const [target, setTarget] = useState(media[0]?.id ? `media:${media[0].id}` : playlists[0]?.id ? `playlist:${playlists[0].id}` : "");
   const [message, setMessage] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   async function createSchedule(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -38,9 +39,17 @@ export function SchedulePanel({ devices, media, playlists, schedules, onChanged 
     onChanged();
   }
 
-  async function setEnabled(id: string, enabled: boolean) {
-    await apiFetch(`/api/schedules/${id}/${enabled ? "enable" : "disable"}`, { method: "POST", body: "{}" });
-    onChanged();
+  async function deleteSchedule(schedule: Schedule) {
+    if (!confirm(`Delete ${schedule.title}?`)) return;
+    setDeletingId(schedule.id);
+    setMessage("");
+    try {
+      await apiFetch(`/api/schedules/${schedule.id}`, { method: "DELETE" });
+      setMessage("Schedule deleted.");
+      onChanged();
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return (
@@ -72,8 +81,15 @@ export function SchedulePanel({ devices, media, playlists, schedules, onChanged 
               <p className="font-semibold">{schedule.title}</p>
               <p className="text-sm text-[#66736b]">{schedule.scheduleType === "ONE_TIME" ? schedule.oneTimeAt?.toString() : `${schedule.localTime} ${schedule.timezone}`} · {schedule.mediaAsset?.title ?? schedule.playlist?.title}</p>
             </div>
-            <button type="button" onClick={() => setEnabled(schedule.id, !schedule.enabled)} className="rounded-md border border-[#cfd9d1] px-3 py-2 text-sm font-semibold">
-              {schedule.enabled ? "Disable" : "Enable"}
+            <button
+              type="button"
+              onClick={() => void deleteSchedule(schedule)}
+              disabled={deletingId === schedule.id}
+              className="grid size-11 shrink-0 place-items-center rounded-md border border-red-200 text-[#b42318] disabled:opacity-40"
+              title="Delete schedule"
+              aria-label={`Delete ${schedule.title}`}
+            >
+              <Trash2 size={18} />
             </button>
           </div>
         ))}
