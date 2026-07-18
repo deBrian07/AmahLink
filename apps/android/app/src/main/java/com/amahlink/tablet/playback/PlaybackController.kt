@@ -30,8 +30,11 @@ class PlaybackController @Inject constructor(
     fun activePlayer(): Player? = player
 
     suspend fun playMediaAsset(mediaAssetId: String, onEnded: () -> Unit = {}) {
-        val media = dao.readyMediaForAsset(mediaAssetId) ?: return
-        val file = File(media.localPath ?: return)
+        val media = dao.readyMediaForAsset(mediaAssetId)
+            ?: error("Media is not downloaded and ready")
+        val localPath = media.localPath ?: error("Ready media has no local file")
+        val file = File(localPath)
+        check(file.isFile && file.length() > 0L) { "Downloaded media file is missing or empty" }
         val exo = player ?: ExoPlayer.Builder(context).build().also { player = it }
         playbackListener?.let(exo::removeListener)
         playbackListener = object : Player.Listener {
