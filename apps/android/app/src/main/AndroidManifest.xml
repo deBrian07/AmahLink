@@ -26,7 +26,7 @@
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true"
             android:excludeFromRecents="true"
-            android:screenOrientation="landscape">
+            android:screenOrientation="reverseLandscape">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
