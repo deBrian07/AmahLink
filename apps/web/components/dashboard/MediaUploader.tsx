@@ -3,7 +3,7 @@
 import type { MediaType } from "@prisma/client";
 import { Camera, Check, Mic, RotateCcw, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { apiFetch, sha256Hex } from "./api";
+import { apiFetch, sha256Hex, uploadToStorage, withRetry } from "./api";
 
 const mimeByType: Record<MediaType, string> = {
   VIDEO: "video/webm",
@@ -76,13 +76,13 @@ export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | nul
         body: JSON.stringify({ title, mediaType, fileName, mimeType, sizeBytes: file.size })
       });
       setMessage("Uploading directly to storage...");
-      const put = await fetch(presign.uploadUrl, { method: "PUT", headers: presign.headers, body: file });
-      if (!put.ok) throw new Error(`Storage upload failed: ${put.status}`);
+      await uploadToStorage(presign.uploadUrl, presign.headers, file, () => setMessage("Storage connection interrupted. Retrying..."));
       setMessage("Verifying upload...");
-      await apiFetch("/api/uploads/complete", {
-        method: "POST",
-        body: JSON.stringify({ uploadId: presign.uploadId, title, sha256: await sha256Hex(file) })
-      });
+      const sha256 = await sha256Hex(file);
+      await withRetry(() => apiFetch("/api/uploads/complete", {
+          method: "POST",
+          body: JSON.stringify({ uploadId: presign.uploadId, title, sha256 })
+        }), { onRetry: () => setMessage("Finishing upload. Retrying...") });
       if (deviceId) {
         try {
           await apiFetch(`/api/devices/${deviceId}/commands`, {

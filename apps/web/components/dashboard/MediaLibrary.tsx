@@ -4,7 +4,7 @@ import type { DeviceMediaState, MediaAsset, MediaVersion } from "@prisma/client"
 import { ExternalLink, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { formatBytes } from "@/lib/device-status";
-import { apiFetch, sha256Hex } from "./api";
+import { apiFetch, sha256Hex, uploadToStorage, withRetry } from "./api";
 
 type MediaItem = MediaAsset & {
   activeVersion: MediaVersion | null;
@@ -60,12 +60,12 @@ function LibraryItem({ item, state, onChanged }: { item: MediaItem; state?: Devi
       method: "POST",
       body: JSON.stringify({ title: item.title, fileName: file.name, mimeType: file.type, sizeBytes: file.size })
     });
-    const put = await fetch(presign.uploadUrl, { method: "PUT", headers: presign.headers, body: file });
-    if (!put.ok) throw new Error(`Storage upload failed: ${put.status}`);
-    await apiFetch("/api/uploads/complete", {
-      method: "POST",
-      body: JSON.stringify({ uploadId: presign.uploadId, sha256: await sha256Hex(file) })
-    });
+    await uploadToStorage(presign.uploadUrl, presign.headers, file, () => setMessage("Storage connection interrupted. Retrying..."));
+    const sha256 = await sha256Hex(file);
+    await withRetry(() => apiFetch("/api/uploads/complete", {
+        method: "POST",
+        body: JSON.stringify({ uploadId: presign.uploadId, sha256 })
+      }), { onRetry: () => setMessage("Finishing replacement. Retrying...") });
     setMessage("Replacement saved. Tablet will download it on next sync.");
     onChanged();
   }

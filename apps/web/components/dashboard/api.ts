@@ -29,3 +29,35 @@ export async function sha256Hex(file: Blob) {
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
 }
+
+export async function withRetry<T>(
+  operation: () => Promise<T>,
+  options: { attempts?: number; delaysMs?: number[]; onRetry?: (attempt: number) => void } = {}
+): Promise<T> {
+  const attempts = options.attempts ?? 3;
+  const delaysMs = options.delaysMs ?? [600, 1_500];
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      if (attempt === attempts) break;
+      options.onRetry?.(attempt + 1);
+      await new Promise((resolve) => globalThis.setTimeout(resolve, delaysMs[attempt - 1] ?? delaysMs.at(-1) ?? 0));
+    }
+  }
+  throw lastError;
+}
+
+export async function uploadToStorage(
+  uploadUrl: string,
+  headers: Record<string, string>,
+  file: Blob,
+  onRetry?: (attempt: number) => void
+) {
+  return withRetry(async () => {
+    const response = await fetch(uploadUrl, { method: "PUT", headers, body: file });
+    if (!response.ok) throw new Error(`Storage upload failed: ${response.status}`);
+  }, { onRetry });
+}
