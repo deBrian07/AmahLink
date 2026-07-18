@@ -19,7 +19,6 @@ function recordingExtension(mimeType: string, mediaType: MediaType) {
 
 export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | null; onUploaded: () => void }) {
   const [title, setTitle] = useState("");
-  const [mediaType, setMediaType] = useState<MediaType>("VIDEO");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [recording, setRecording] = useState(false);
@@ -63,7 +62,7 @@ export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | nul
     setMessage("");
   }
 
-  async function upload(file: Blob, fileName: string, mimeType: string) {
+  async function upload(file: Blob, fileName: string, mimeType: string, uploadType: MediaType) {
     if (!title.trim()) {
       setMessage("Enter a title first.");
       return;
@@ -73,7 +72,7 @@ export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | nul
     try {
       const presign = await apiFetch<{ uploadId: string; uploadUrl: string; headers: Record<string, string> }>("/api/uploads/presign", {
         method: "POST",
-        body: JSON.stringify({ title, mediaType, fileName, mimeType, sizeBytes: file.size })
+        body: JSON.stringify({ title, mediaType: uploadType, fileName, mimeType, sizeBytes: file.size })
       });
       setMessage("Uploading directly to storage...");
       await uploadToStorage(presign.uploadUrl, presign.headers, file, () => setMessage("Storage connection interrupted. Retrying..."));
@@ -121,7 +120,6 @@ export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | nul
     let stream: MediaStream | null = null;
     try {
       clearRecording();
-      setMediaType(kind);
       setRecorderKind(kind);
       setPreparing(true);
       setMessage("");
@@ -179,15 +177,7 @@ export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | nul
   return (
     <section className="rounded-lg border border-[#dbe4dc] bg-white p-5 shadow-sm">
       <h2 className="text-xl font-semibold">Record or upload</h2>
-      <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
-        <input className="rounded-md border border-[#cfd9d1] px-3 py-3" placeholder="Title, for example Goodnight Message" value={title} onChange={(event) => setTitle(event.target.value)} />
-        <select disabled={busy || recording} className="rounded-md border border-[#cfd9d1] px-3 py-3 disabled:opacity-50" value={mediaType} onChange={(event) => setMediaType(event.target.value as MediaType)}>
-          <option value="VIDEO">Video</option>
-          <option value="AUDIO">Audio message</option>
-          <option value="MUSIC">Music</option>
-          <option value="IMAGE">Photo</option>
-        </select>
-      </div>
+      <input className="mt-4 w-full rounded-md border border-[#cfd9d1] px-3 py-3" placeholder="Title, for example Goodnight Message" value={title} onChange={(event) => setTitle(event.target.value)} />
       <div className="mt-4 flex flex-wrap gap-3">
         <button type="button" disabled={busy} onClick={() => void prepareRecorder("VIDEO")} className="flex items-center gap-2 rounded-md bg-[#256a5b] px-4 py-3 font-semibold text-white disabled:opacity-50">
           <Camera size={18} /> Record video
@@ -196,14 +186,15 @@ export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | nul
           <Mic size={18} /> Record audio
         </button>
         <label className="flex cursor-pointer items-center gap-2 rounded-md border border-[#cfd9d1] px-4 py-3 font-semibold">
-          <Upload size={18} /> Upload file
+          <Upload size={18} /> Upload music
           <input
             hidden
             type="file"
-            accept="video/mp4,video/webm,video/quicktime,audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/webm,image/jpeg,image/png,image/webp"
+            accept="audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/webm,audio/x-m4a,.mp3,.m4a,.aac,.wav,.webm"
             onChange={(event) => {
               const file = event.target.files?.[0];
-              if (file) void upload(file, file.name, file.type || "application/octet-stream");
+              if (file) void upload(file, file.name, musicMimeType(file), "MUSIC");
+              event.currentTarget.value = "";
             }}
           />
         </label>
@@ -248,9 +239,9 @@ export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | nul
             ) : (
               <div className="mt-4 grid grid-cols-2 gap-2">
                 <button type="button" disabled={busy || !recordedBlob} onClick={() => {
-                  if (!recordedBlob) return;
-                  const mimeType = recordedBlob.type || mimeByType[mediaType];
-                  void upload(recordedBlob, `${title || "recording"}.${recordingExtension(mimeType, mediaType)}`, mimeType);
+                  if (!recordedBlob || !recorderKind) return;
+                  const mimeType = recordedBlob.type || mimeByType[recorderKind];
+                  void upload(recordedBlob, `${title || "recording"}.${recordingExtension(mimeType, recorderKind)}`, mimeType, recorderKind);
                 }} className="flex min-h-12 items-center justify-center gap-2 rounded-md bg-[#256a5b] px-4 font-semibold text-white disabled:opacity-50">
                   <Check size={18} /> {busy ? "Saving..." : "Save"}
                 </button>
@@ -265,6 +256,18 @@ export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | nul
       ) : null}
     </section>
   );
+}
+
+function musicMimeType(file: File) {
+  if (file.type) return file.type;
+  const extension = file.name.split(".").pop()?.toLowerCase();
+  return ({
+    mp3: "audio/mpeg",
+    m4a: "audio/mp4",
+    aac: "audio/aac",
+    wav: "audio/wav",
+    webm: "audio/webm"
+  } as Record<string, string>)[extension ?? ""] ?? "application/octet-stream";
 }
 
 function AudioWave({ active }: { active: boolean }) {
