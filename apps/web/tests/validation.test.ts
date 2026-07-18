@@ -129,4 +129,9 @@ describe("device online state", () => {
   it("marks old heartbeats offline", () => {
     expect(onlineState(new Date(Date.now() - 11 * 60 * 1000)).label).toBe("Offline");
   });
+
+  it("compares status against an explicit render time", () => {
+    const now = new Date("2026-07-18T02:00:00.000Z").getTime();
+    expect(onlineState("2026-07-18T01:59:00.000Z", now).label).toBe("Online");
+  });
 });

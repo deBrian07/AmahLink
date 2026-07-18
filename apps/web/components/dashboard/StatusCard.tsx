@@ -1,5 +1,8 @@
+"use client";
+
 import type { Device, DeviceMediaState, MediaAsset, MediaVersion } from "@prisma/client";
 import { Battery, BedDouble, CheckCircle2, ChevronDown, CircleAlert, DoorOpen, HardDrive, Moon, PlugZap, Sun, Tablet, Volume2, Wifi } from "lucide-react";
+import { useEffect, useState } from "react";
 import { formatBytes, onlineState, relativeTime } from "@/lib/device-status";
 
 export type DeviceWithState = Device & {
@@ -8,6 +11,15 @@ export type DeviceWithState = Device & {
 };
 
 export function StatusCard({ device }: { device: DeviceWithState | null }) {
+  const [now, setNow] = useState<number | null>(null);
+
+  useEffect(() => {
+    const refreshTime = () => setNow(Date.now());
+    refreshTime();
+    const interval = window.setInterval(refreshTime, 30_000);
+    return () => window.clearInterval(interval);
+  }, []);
+
   if (!device) {
     return (
       <section className="rounded-lg border border-[#dbe4dc] bg-white p-6">
@@ -16,7 +28,10 @@ export function StatusCard({ device }: { device: DeviceWithState | null }) {
       </section>
     );
   }
-  const state = onlineState(device.lastSeenAt);
+  const state = now === null
+    ? { label: "Checking...", tone: "warning" as const }
+    : onlineState(device.lastSeenAt, now);
+  const age = (value: Date | string | null | undefined) => now === null ? "Checking..." : relativeTime(value, now);
   const failed = device.mediaStates.filter((item) => item.status === "FAILED").length;
   const pending = device.mediaStates.filter((item) => ["PENDING", "DOWNLOADING", "VERIFYING"].includes(item.status)).length;
   const ready = failed === 0 && pending === 0;
@@ -41,7 +56,7 @@ export function StatusCard({ device }: { device: DeviceWithState | null }) {
         <div className="shrink-0">{presence.icon}</div>
         <div>
           <p className="text-lg font-semibold">{presence.label}</p>
-          <p className="text-sm opacity-75">{presence.detail}{device.presenceUpdatedAt ? ` · ${relativeTime(device.presenceUpdatedAt)}` : ""}</p>
+          <p className="text-sm opacity-75">{presence.detail}{device.presenceUpdatedAt ? ` · ${age(device.presenceUpdatedAt)}` : ""}</p>
         </div>
       </div>
 
@@ -65,8 +80,8 @@ export function StatusCard({ device }: { device: DeviceWithState | null }) {
           <ChevronDown size={18} className="transition-transform group-open:rotate-180" />
         </summary>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <Metric icon={<Wifi size={18} />} label="Last connection" value={relativeTime(device.lastSeenAt)} />
-          <Metric icon={<CheckCircle2 size={18} />} label="Last synchronization" value={relativeTime(device.lastSuccessfulSyncAt)} />
+          <Metric icon={<Wifi size={18} />} label="Last connection" value={age(device.lastSeenAt)} />
+          <Metric icon={<CheckCircle2 size={18} />} label="Last synchronization" value={age(device.lastSuccessfulSyncAt)} />
           <Metric icon={<Battery size={18} />} label="Battery" value={device.batteryPercent === null ? "Unknown" : `${device.batteryPercent}%`} />
           <Metric icon={<PlugZap size={18} />} label="Charging" value={device.isCharging ? "Yes" : "No"} />
           <Metric icon={<HardDrive size={18} />} label="Storage remaining" value={`${formatBytes(device.availableStorageBytes)} / ${formatBytes(device.totalStorageBytes)}`} />

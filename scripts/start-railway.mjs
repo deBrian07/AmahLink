@@ -46,6 +46,29 @@ async function bootstrapDatabase() {
   }
 }
 
+async function bootstrapStorageCors() {
+  const required = ["APP_URL", "STORAGE_ENDPOINT", "STORAGE_BUCKET", "STORAGE_ACCESS_KEY_ID", "STORAGE_SECRET_ACCESS_KEY"];
+  if (required.some((name) => !process.env[name])) {
+    console.warn("Skipping storage CORS bootstrap because storage configuration is incomplete.");
+    return;
+  }
+
+  for (let attempt = 1; attempt <= 20; attempt += 1) {
+    try {
+      console.log(`Running storage CORS bootstrap attempt ${attempt}.`);
+      await run("pnpm", ["--filter", "@amahlink/web", "exec", "node", "--import", "tsx", "scripts/configure-storage-cors.ts"]);
+      return;
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      if (attempt === 20) {
+        console.error("Storage CORS bootstrap failed after 20 attempts.");
+        return;
+      }
+      await sleep(15_000);
+    }
+  }
+}
+
 const server = spawn(process.execPath, ["apps/web/.next/standalone/apps/web/server.js"], {
   cwd: process.cwd(),
   env: { ...process.env, HOSTNAME: "0.0.0.0" },
@@ -68,4 +91,5 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 
 setTimeout(() => {
   void bootstrapDatabase();
+  void bootstrapStorageCors();
 }, 2_000);

@@ -31,6 +31,7 @@ Copy `.env.example` into Railway variables and set real values:
 - `ADMIN_INITIAL_PASSWORD`: first admin password
 - `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`: Railway Storage S3-compatible credentials
 - `STORAGE_FORCE_PATH_STYLE`: set to `false` for current Railway Buckets unless the bucket credentials tab says path-style is required
+- `STORAGE_CORS_ORIGINS`: optional comma-separated additional dashboard domains; `APP_URL` is always allowed automatically
 - `PAIRING_SECRET`, `DEVICE_TOKEN_SECRET`, `ENCRYPTION_KEY`: optional advanced separation; leave blank for the simple one-family deployment
 - `LIVEKIT_URL`: LiveKit Cloud project WebSocket URL, beginning with `wss://`
 - `LIVEKIT_API_KEY`: LiveKit project API key; server-side only
@@ -59,7 +60,7 @@ Health check:
 /api/health
 ```
 
-The health endpoint is intentionally a lightweight liveness check so Railway can start the service before database migrations or storage verification are complete. The Railway startup wrapper starts the web server immediately, then runs Prisma migrations and admin seeding in the background.
+The health endpoint is intentionally a lightweight liveness check so Railway can start the service before database migrations or storage verification are complete. The Railway startup wrapper starts the web server immediately, then runs Prisma migrations, admin seeding, and idempotent browser-upload CORS configuration in the background.
 
 ## Migration and Seed
 
