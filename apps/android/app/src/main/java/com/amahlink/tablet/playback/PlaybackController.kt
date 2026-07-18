@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.amahlink.tablet.data.local.AmahLinkDao
@@ -23,8 +24,10 @@ class PlaybackController @Inject constructor(
 ) {
     private var player: ExoPlayer? = null
     private var playbackListener: Player.Listener? = null
-    private val _nowPlaying = MutableStateFlow<String?>(null)
-    val nowPlaying: StateFlow<String?> = _nowPlaying.asStateFlow()
+    private val _nowPlaying = MutableStateFlow<NowPlayingInfo?>(null)
+    val nowPlaying: StateFlow<NowPlayingInfo?> = _nowPlaying.asStateFlow()
+
+    fun activePlayer(): Player? = player
 
     suspend fun playMediaAsset(mediaAssetId: String, onEnded: () -> Unit = {}) {
         val media = dao.readyMediaForAsset(mediaAssetId) ?: return
@@ -33,7 +36,9 @@ class PlaybackController @Inject constructor(
         playbackListener?.let(exo::removeListener)
         playbackListener = object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                _nowPlaying.value = mediaItem?.mediaMetadata?.title?.toString()
+                _nowPlaying.value = mediaItem?.mediaMetadata?.title?.toString()?.let {
+                    NowPlayingInfo(it, media.type)
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -42,11 +47,16 @@ class PlaybackController @Inject constructor(
                     onEnded()
                 }
             }
+
+            override fun onPlayerError(error: PlaybackException) {
+                _nowPlaying.value = null
+            }
         }.also(exo::addListener)
         exo.repeatMode = Player.REPEAT_MODE_OFF
         exo.setMediaItem(mediaItem(file, media.title))
         exo.prepare()
         exo.playWhenReady = true
+        _nowPlaying.value = NowPlayingInfo(media.title, media.type)
     }
 
     suspend fun playPlaylist(playlistId: String, shuffleOverride: Boolean? = null, onEnded: () -> Unit = {}) {
@@ -58,7 +68,9 @@ class PlaybackController @Inject constructor(
         playbackListener?.let(exo::removeListener)
         playbackListener = object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                _nowPlaying.value = mediaItem?.mediaMetadata?.title?.toString()
+                _nowPlaying.value = mediaItem?.mediaMetadata?.title?.toString()?.let {
+                    NowPlayingInfo(it, "MUSIC")
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -66,6 +78,10 @@ class PlaybackController @Inject constructor(
                     _nowPlaying.value = null
                     onEnded()
                 }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                _nowPlaying.value = null
             }
         }.also(exo::addListener)
         exo.repeatMode = when (playlist.repeatMode) {
@@ -76,6 +92,7 @@ class PlaybackController @Inject constructor(
         exo.setMediaItems(tracks.map { mediaItem(File(requireNotNull(it.localPath)), it.title) })
         exo.prepare()
         exo.playWhenReady = true
+        _nowPlaying.value = NowPlayingInfo(tracks.first().title, "MUSIC")
     }
 
     fun pause() {
@@ -95,6 +112,10 @@ class PlaybackController @Inject constructor(
         .setUri(Uri.fromFile(file))
         .setMediaMetadata(MediaMetadata.Builder().setTitle(title).build())
         .build()
+}
+
+data class NowPlayingInfo(val title: String, val mediaType: String) {
+    val isVideo: Boolean get() = mediaType == "VIDEO"
 }
 
 internal fun <T> playlistOrder(tracks: List<T>, shuffle: Boolean, random: Random = Random.Default): List<T> =

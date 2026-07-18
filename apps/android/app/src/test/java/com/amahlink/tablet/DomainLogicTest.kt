@@ -14,6 +14,7 @@ import com.amahlink.tablet.domain.RemoteMediaVersion
 import com.amahlink.tablet.domain.RetryPolicy
 import com.amahlink.tablet.domain.ScheduleCalculator
 import com.amahlink.tablet.playback.playlistOrder
+import com.amahlink.tablet.playback.NowPlayingInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,6 +23,13 @@ import java.time.Instant
 import kotlin.random.Random
 
 class DomainLogicTest {
+    @Test
+    fun onlyVideoPlaybackUsesTheFullScreenSurface() {
+        assertTrue(NowPlayingInfo("Goodnight", "VIDEO").isVideo)
+        assertFalse(NowPlayingInfo("Song", "MUSIC").isVideo)
+        assertFalse(NowPlayingInfo("Message", "AUDIO").isVideo)
+    }
+
     @Test
     fun audioIsAllowedOnlyWhenGrandmaIsInBed() {
         assertTrue(PresencePolicy.allowsAudio("IN_BED"))

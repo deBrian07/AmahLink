@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.ui.PlayerView
 import androidx.room.Room
 import com.amahlink.tablet.data.AppSettings
 import com.amahlink.tablet.admin.DedicatedDeviceManager
@@ -67,6 +68,7 @@ import com.amahlink.tablet.data.Preferences
 import com.amahlink.tablet.data.local.AmahLinkDatabase
 import com.amahlink.tablet.data.remote.ApiFactory
 import com.amahlink.tablet.playback.PlaybackController
+import com.amahlink.tablet.playback.NowPlayingInfo
 import com.amahlink.tablet.playback.ScheduleAlarmManager
 import com.amahlink.tablet.playback.WebRtcCallController
 import com.amahlink.tablet.domain.NightModePolicy
@@ -104,7 +106,7 @@ data class TabletUiState(
     val inCall: Boolean = false,
     val quietHours: Boolean = NightModePolicy.isQuietHours(),
     val nightModeOverride: Boolean = false,
-    val nowPlayingTitle: String? = null,
+    val nowPlaying: NowPlayingInfo? = null,
     val adminOpen: Boolean = false
 )
 
@@ -245,8 +247,8 @@ class TabletViewModel @Inject constructor(
     init {
         connectivityManager.registerDefaultNetworkCallback(networkCallback)
         viewModelScope.launch {
-            playback.nowPlaying.collect { title ->
-                _ui.update { it.copy(nowPlayingTitle = title) }
+            playback.nowPlaying.collect { nowPlaying ->
+                _ui.update { it.copy(nowPlaying = nowPlaying) }
             }
         }
         viewModelScope.launch {
@@ -404,6 +406,8 @@ class TabletViewModel @Inject constructor(
         }
     }
 
+    fun activePlayer() = playback.activePlayer()
+
     fun syncNow() {
         viewModelScope.launch { runCatching { syncRepository.syncNow() } }
     }
@@ -515,6 +519,7 @@ fun TabletApp(viewModel: TabletViewModel) {
     when {
         ui.inCall -> CallScreen(viewModel)
         incomingCallId != null -> IncomingCallScreen(incomingCallId, viewModel)
+        ui.nowPlaying?.isVideo == true -> VideoPlaybackScreen(viewModel)
         blackout -> NightScreen()
         ui.settings?.paired == true -> HomeScreen(ui, viewModel)
         else -> PairingScreen(ui)
@@ -580,8 +585,8 @@ fun HomeScreen(ui: TabletUiState, viewModel: TabletViewModel) {
                     if (taps >= 5) showPin = true
                 }
             )
-            ui.nowPlayingTitle?.let { title ->
-                NowPlayingBanner(title, Modifier.align(Alignment.TopCenter))
+            ui.nowPlaying?.takeUnless { it.isVideo }?.let { nowPlaying ->
+                NowPlayingBanner(nowPlaying.title, Modifier.align(Alignment.TopCenter))
             }
             Row(
                 modifier = Modifier.align(Alignment.TopEnd),
@@ -593,6 +598,26 @@ fun HomeScreen(ui: TabletUiState, viewModel: TabletViewModel) {
         }
     }
     if (showPin || ui.adminOpen) AdminDialog(ui, viewModel) { showPin = false }
+}
+
+@Composable
+fun VideoPlaybackScreen(viewModel: TabletViewModel) {
+    val player = viewModel.activePlayer()
+    Surface(modifier = Modifier.fillMaxSize(), color = Color.Black) {
+        if (player != null) {
+            AndroidView(
+                factory = { context ->
+                    PlayerView(context).apply {
+                        useController = false
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                        this.player = player
+                    }
+                },
+                update = { it.player = player },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    }
 }
 
 @Composable
