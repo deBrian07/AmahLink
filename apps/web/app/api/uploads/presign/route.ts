@@ -11,7 +11,7 @@ export async function POST(request: Request) {
   try {
     const user = await requireUserForMutation();
     const body = presignUploadSchema.parse(await request.json());
-    validateUploadFile(body);
+    const mimeType = validateUploadFile(body);
     if (body.mediaAssetId) {
       const asset = await prisma.mediaAsset.findFirst({ where: { id: body.mediaAssetId, deletedAt: null } });
       if (!asset) return fail("Media asset not found", 404);
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
         title: body.title,
         mediaType: body.mediaType,
         fileName: body.fileName,
-        mimeType: body.mimeType,
+        mimeType,
         sizeBytes: body.sizeBytes,
         storageKey: `pending/${randomToken(12)}`,
         expiresAt: new Date(Date.now() + 30 * 60 * 1000)
@@ -37,14 +37,14 @@ export async function POST(request: Request) {
       fileName: body.fileName
     });
     await prisma.uploadSession.update({ where: { id: upload.id }, data: { storageKey } });
-    const uploadUrl = await presignPutObject({ key: storageKey, mimeType: body.mimeType, sizeBytes: body.sizeBytes });
+    const uploadUrl = await presignPutObject({ key: storageKey, mimeType, sizeBytes: body.sizeBytes });
     await audit({ action: "PRESIGN_UPLOAD", userId: user.id, mediaAssetId: body.mediaAssetId, metadata: { uploadId: upload.id, mediaType: body.mediaType } });
     return created({
       uploadId: upload.id,
       uploadUrl,
       storageKey,
       expiresAt: upload.expiresAt,
-      headers: { "Content-Type": body.mimeType }
+      headers: { "Content-Type": mimeType }
     });
   } catch (error) {
     return handleRouteError(error);

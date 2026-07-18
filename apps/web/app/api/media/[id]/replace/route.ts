@@ -14,7 +14,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const asset = await prisma.mediaAsset.findFirst({ where: { id, deletedAt: null } });
     if (!asset) return fail("Media asset not found", 404);
     const parsed = presignUploadSchema.parse({ ...(await request.json()), mediaAssetId: id, mediaType: asset.type });
-    validateUploadFile(parsed);
+    const mimeType = validateUploadFile(parsed);
     const upload = await prisma.uploadSession.create({
       data: {
         userId: user.id,
@@ -22,7 +22,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         mediaType: asset.type,
         title: parsed.title,
         fileName: parsed.fileName,
-        mimeType: parsed.mimeType,
+        mimeType,
         sizeBytes: parsed.sizeBytes,
         storageKey: `pending/${randomToken(12)}`,
         expiresAt: new Date(Date.now() + 30 * 60 * 1000)
@@ -35,9 +35,9 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       fileName: parsed.fileName
     });
     await prisma.uploadSession.update({ where: { id: upload.id }, data: { storageKey } });
-    const uploadUrl = await presignPutObject({ key: storageKey, mimeType: parsed.mimeType, sizeBytes: parsed.sizeBytes });
+    const uploadUrl = await presignPutObject({ key: storageKey, mimeType, sizeBytes: parsed.sizeBytes });
     await audit({ action: "PRESIGN_REPLACE_MEDIA", userId: user.id, mediaAssetId: id, metadata: { uploadId: upload.id } });
-    return created({ uploadId: upload.id, uploadUrl, storageKey, expiresAt: upload.expiresAt, headers: { "Content-Type": parsed.mimeType } });
+    return created({ uploadId: upload.id, uploadUrl, storageKey, expiresAt: upload.expiresAt, headers: { "Content-Type": mimeType } });
   } catch (error) {
     return handleRouteError(error);
   }

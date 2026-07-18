@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { MediaType } from "@prisma/client";
 import { uploadLimitBytes } from "./env";
+import { HttpError } from "./json";
 
 const allowed: Record<MediaType, { mime: string[]; ext: string[] }> = {
   VIDEO: {
@@ -24,15 +25,21 @@ const allowed: Record<MediaType, { mime: string[]; ext: string[] }> = {
 export function validateUploadFile(input: { mediaType: MediaType; fileName: string; mimeType: string; sizeBytes: number }) {
   const policy = allowed[input.mediaType];
   const ext = path.extname(input.fileName).toLowerCase();
-  if (!policy.mime.includes(input.mimeType)) {
-    throw new Error(`Unsupported MIME type for ${input.mediaType}`);
+  const mimeType = normalizeMimeType(input.mimeType);
+  if (!policy.mime.includes(mimeType)) {
+    throw new HttpError(`Unsupported MIME type for ${input.mediaType}`, 422);
   }
   if (!policy.ext.includes(ext)) {
-    throw new Error(`Unsupported extension for ${input.mediaType}`);
+    throw new HttpError(`Unsupported extension for ${input.mediaType}`, 422);
   }
   if (input.sizeBytes > uploadLimitBytes(input.mediaType)) {
-    throw new Error(`File exceeds configured ${input.mediaType.toLowerCase()} upload limit`);
+    throw new HttpError(`File exceeds configured ${input.mediaType.toLowerCase()} upload limit`, 413);
   }
+  return mimeType;
+}
+
+export function normalizeMimeType(mimeType: string) {
+  return mimeType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
 }
 
 export function storageKeyForUpload(input: { mediaType: MediaType; mediaAssetId?: string; uploadId: string; fileName: string }) {

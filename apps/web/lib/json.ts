@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 
+export class HttpError extends Error {
+  constructor(message: string, readonly status: number, readonly details?: unknown) {
+    super(message);
+    this.name = "HttpError";
+  }
+}
+
 export function ok<T>(data: T, init?: ResponseInit) {
   return NextResponse.json(toJson({ ok: true, data }), init);
 }
@@ -21,6 +28,9 @@ export function handleRouteError(error: unknown) {
       issues: error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message }))
     }));
     return fail("Invalid request", 422, error.flatten());
+  }
+  if (error instanceof HttpError) {
+    return fail(error.message, error.status, error.details);
   }
   if (error instanceof Response) {
     return error;
