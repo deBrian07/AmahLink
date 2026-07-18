@@ -1,7 +1,7 @@
 "use client";
 
 import type { MediaType } from "@prisma/client";
-import { Camera, Check, Mic, RotateCcw, Upload, X } from "lucide-react";
+import { Camera, Check, FolderOpen, Mic, RotateCcw, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch, sha256Hex, uploadToStorage, withRetry } from "./api";
 
@@ -62,7 +62,34 @@ export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | nul
     setMessage("");
   }
 
-  async function upload(file: Blob, fileName: string, mimeType: string, uploadType: MediaType) {
+  async function storeUpload(file: Blob, fileName: string, mimeType: string, uploadType: MediaType, uploadTitle: string) {
+    const presign = await apiFetch<{ uploadId: string; uploadUrl: string; headers: Record<string, string> }>("/api/uploads/presign", {
+      method: "POST",
+      body: JSON.stringify({ title: uploadTitle, mediaType: uploadType, fileName, mimeType, sizeBytes: file.size })
+    });
+    await uploadToStorage(presign.uploadUrl, presign.headers, file, () => setMessage("Storage connection interrupted. Retrying..."));
+    const sha256 = await sha256Hex(file);
+    const completed = await withRetry(() => apiFetch<{ mediaAsset: { id: string } }>("/api/uploads/complete", {
+      method: "POST",
+      body: JSON.stringify({ uploadId: presign.uploadId, title: uploadTitle, sha256 })
+    }), { onRetry: () => setMessage("Finishing upload. Retrying...") });
+    return { mediaAssetId: completed.mediaAsset.id, uploadId: presign.uploadId };
+  }
+
+  async function requestTabletSync(idempotencyKey: string) {
+    if (!deviceId) return;
+    try {
+      await apiFetch(`/api/devices/${deviceId}/commands`, {
+        method: "POST",
+        headers: { "idempotency-key": idempotencyKey },
+        body: JSON.stringify({ type: "SYNC_NOW", payload: {} })
+      });
+    } catch {
+      // The tablet also polls automatically, so a missed immediate command is recoverable.
+    }
+  }
+
+  async function uploadRecording(file: Blob, fileName: string, mimeType: string, uploadType: MediaType) {
     if (!title.trim()) {
       setMessage("Enter a title first.");
       return;
@@ -70,29 +97,9 @@ export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | nul
     setBusy(true);
     setMessage("Preparing upload...");
     try {
-      const presign = await apiFetch<{ uploadId: string; uploadUrl: string; headers: Record<string, string> }>("/api/uploads/presign", {
-        method: "POST",
-        body: JSON.stringify({ title, mediaType: uploadType, fileName, mimeType, sizeBytes: file.size })
-      });
       setMessage("Uploading directly to storage...");
-      await uploadToStorage(presign.uploadUrl, presign.headers, file, () => setMessage("Storage connection interrupted. Retrying..."));
-      setMessage("Verifying upload...");
-      const sha256 = await sha256Hex(file);
-      await withRetry(() => apiFetch("/api/uploads/complete", {
-          method: "POST",
-          body: JSON.stringify({ uploadId: presign.uploadId, title, sha256 })
-        }), { onRetry: () => setMessage("Finishing upload. Retrying...") });
-      if (deviceId) {
-        try {
-          await apiFetch(`/api/devices/${deviceId}/commands`, {
-            method: "POST",
-            headers: { "idempotency-key": `upload-sync-${presign.uploadId}` },
-            body: JSON.stringify({ type: "SYNC_NOW", payload: {} })
-          });
-        } catch {
-          // The tablet also polls automatically, so a missed immediate command is recoverable.
-        }
-      }
+      const uploaded = await storeUpload(file, fileName, mimeType, uploadType, title.trim());
+      await requestTabletSync(`upload-sync-${uploaded.uploadId}`);
       setMessage("Saved. Tablet sync requested.");
       setTitle("");
       setRecordedBlob(null);
@@ -102,6 +109,41 @@ export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | nul
       onUploaded();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Upload failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function uploadMusicFiles(selectedFiles: File[], folderTitle?: string) {
+    const files = selectedFiles
+      .filter(isSupportedMusicFile)
+      .sort((left, right) => musicPath(left).localeCompare(musicPath(right), undefined, { numeric: true, sensitivity: "base" }));
+    if (files.length === 0) {
+      setMessage("Choose MP3, M4A, AAC, WAV, or WebM audio files.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const mediaAssetIds: string[] = [];
+      let lastUploadId = "";
+      for (const [index, file] of files.entries()) {
+        setMessage(`Uploading ${index + 1} of ${files.length}: ${file.name}`);
+        const uploaded = await storeUpload(file, file.name, musicMimeType(file), "MUSIC", musicTitle(file));
+        mediaAssetIds.push(uploaded.mediaAssetId);
+        lastUploadId = uploaded.uploadId;
+      }
+      if (folderTitle) {
+        setMessage("Creating playlist...");
+        await apiFetch("/api/playlists/import", {
+          method: "POST",
+          body: JSON.stringify({ title: folderTitle, mediaAssetIds })
+        });
+      }
+      await requestTabletSync(`music-upload-sync-${lastUploadId}`);
+      setMessage(folderTitle ? `${folderTitle} uploaded as a ${files.length}-song playlist.` : `${files[0].name} uploaded.`);
+      onUploaded();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Music upload failed");
     } finally {
       setBusy(false);
     }
@@ -177,7 +219,10 @@ export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | nul
   return (
     <section className="rounded-lg border border-[#dbe4dc] bg-white p-5 shadow-sm">
       <h2 className="text-xl font-semibold">Record or upload</h2>
-      <input className="mt-4 w-full rounded-md border border-[#cfd9d1] px-3 py-3" placeholder="Title, for example Goodnight Message" value={title} onChange={(event) => setTitle(event.target.value)} />
+      <label className="mt-4 grid gap-1 text-sm font-semibold text-[#4e5d54]">
+        Recording title
+        <input className="w-full rounded-md border border-[#cfd9d1] px-3 py-3 font-normal text-[#1c241f]" placeholder="For example Goodnight Message" value={title} onChange={(event) => setTitle(event.target.value)} />
+      </label>
       <div className="mt-4 flex flex-wrap gap-3">
         <button type="button" disabled={busy} onClick={() => void prepareRecorder("VIDEO")} className="flex items-center gap-2 rounded-md bg-[#256a5b] px-4 py-3 font-semibold text-white disabled:opacity-50">
           <Camera size={18} /> Record video
@@ -185,15 +230,36 @@ export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | nul
         <button type="button" disabled={busy} onClick={() => void prepareRecorder("AUDIO")} className="flex items-center gap-2 rounded-md border border-[#cfd9d1] px-4 py-3 font-semibold disabled:opacity-50">
           <Mic size={18} /> Record audio
         </button>
-        <label className="flex cursor-pointer items-center gap-2 rounded-md border border-[#cfd9d1] px-4 py-3 font-semibold">
-          <Upload size={18} /> Upload music
+        <label className={`flex items-center gap-2 rounded-md border border-[#cfd9d1] px-4 py-3 font-semibold ${busy ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
+          <Upload size={18} /> Upload song
           <input
             hidden
             type="file"
+            disabled={busy}
             accept="audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/webm,audio/x-m4a,.mp3,.m4a,.aac,.wav,.webm"
             onChange={(event) => {
               const file = event.target.files?.[0];
-              if (file) void upload(file, file.name, musicMimeType(file), "MUSIC");
+              if (file) void uploadMusicFiles([file]);
+              event.currentTarget.value = "";
+            }}
+          />
+        </label>
+        <label className={`flex items-center gap-2 rounded-md border border-[#cfd9d1] px-4 py-3 font-semibold ${busy ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
+          <FolderOpen size={18} /> Upload folder
+          <input
+            hidden
+            type="file"
+            multiple
+            disabled={busy}
+            accept="audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/webm,audio/x-m4a,.mp3,.m4a,.aac,.wav,.webm"
+            ref={(input) => {
+              input?.setAttribute("webkitdirectory", "");
+              input?.setAttribute("directory", "");
+            }}
+            onChange={(event) => {
+              const files = Array.from(event.target.files ?? []);
+              const folderTitle = files[0]?.webkitRelativePath.split("/")[0] || "Music folder";
+              if (files.length > 0) void uploadMusicFiles(files, folderTitle);
               event.currentTarget.value = "";
             }}
           />
@@ -241,7 +307,7 @@ export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | nul
                 <button type="button" disabled={busy || !recordedBlob} onClick={() => {
                   if (!recordedBlob || !recorderKind) return;
                   const mimeType = recordedBlob.type || mimeByType[recorderKind];
-                  void upload(recordedBlob, `${title || "recording"}.${recordingExtension(mimeType, recorderKind)}`, mimeType, recorderKind);
+                  void uploadRecording(recordedBlob, `${title || "recording"}.${recordingExtension(mimeType, recorderKind)}`, mimeType, recorderKind);
                 }} className="flex min-h-12 items-center justify-center gap-2 rounded-md bg-[#256a5b] px-4 font-semibold text-white disabled:opacity-50">
                   <Check size={18} /> {busy ? "Saving..." : "Save"}
                 </button>
@@ -268,6 +334,18 @@ function musicMimeType(file: File) {
     wav: "audio/wav",
     webm: "audio/webm"
   } as Record<string, string>)[extension ?? ""] ?? "application/octet-stream";
+}
+
+function musicPath(file: File) {
+  return file.webkitRelativePath || file.name;
+}
+
+function musicTitle(file: File) {
+  return file.name.replace(/\.[^.]+$/, "").trim() || "Untitled song";
+}
+
+function isSupportedMusicFile(file: File) {
+  return /\.(mp3|m4a|aac|wav|webm)$/i.test(file.name);
 }
 
 function AudioWave({ active }: { active: boolean }) {

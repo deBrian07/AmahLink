@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandTypeSchema, createCommandSchema, createScheduleSchema, heartbeatSchema, presenceSchema, presignUploadSchema } from "@amahlink/validation";
+import { commandTypeSchema, createCommandSchema, createScheduleSchema, heartbeatSchema, importPlaylistSchema, presenceSchema, presignUploadSchema } from "@amahlink/validation";
 import { onlineState } from "../lib/device-status";
 
 describe("request validation", () => {
@@ -133,5 +133,16 @@ describe("device online state", () => {
   it("compares status against an explicit render time", () => {
     const now = new Date("2026-07-18T02:00:00.000Z").getTime();
     expect(onlineState("2026-07-18T01:59:00.000Z", now).label).toBe("Online");
+  });
+});
+
+describe("playlist folder import", () => {
+  it("preserves an ordered list of unique uploaded tracks", () => {
+    const mediaAssetIds = [
+      "11111111-1111-4111-8111-111111111111",
+      "22222222-2222-4222-8222-222222222222"
+    ];
+    expect(importPlaylistSchema.parse({ title: "Opera", mediaAssetIds }).mediaAssetIds).toEqual(mediaAssetIds);
+    expect(() => importPlaylistSchema.parse({ title: "Opera", mediaAssetIds: [mediaAssetIds[0], mediaAssetIds[0]] })).toThrow();
   });
 });

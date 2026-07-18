@@ -164,6 +164,15 @@ export const playlistReorderSchema = z.object({
   orderedItemIds: z.array(uuidSchema).min(1)
 });
 
+export const importPlaylistSchema = z.object({
+  title: z.string().trim().min(1).max(180),
+  mediaAssetIds: z.array(uuidSchema).min(1).max(500)
+}).superRefine((value, context) => {
+  if (new Set(value.mediaAssetIds).size !== value.mediaAssetIds.length) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["mediaAssetIds"], message: "Playlist tracks must be unique" });
+  }
+});
+
 export const localPlaylistImportSchema = z.object({
   playlistId: uuidSchema,
   title: z.string().trim().min(1).max(180),
