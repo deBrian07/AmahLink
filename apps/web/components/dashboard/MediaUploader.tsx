@@ -325,15 +325,15 @@ export function MediaUploader({ deviceId, onUploaded }: { deviceId: string | nul
 }
 
 function musicMimeType(file: File) {
-  if (file.type) return file.type;
   const extension = file.name.split(".").pop()?.toLowerCase();
-  return ({
+  const canonical = ({
     mp3: "audio/mpeg",
     m4a: "audio/mp4",
     aac: "audio/aac",
     wav: "audio/wav",
     webm: "audio/webm"
-  } as Record<string, string>)[extension ?? ""] ?? "application/octet-stream";
+  } as Record<string, string>)[extension ?? ""];
+  return (canonical ?? file.type) || "application/octet-stream";
 }
 
 function musicPath(file: File) {

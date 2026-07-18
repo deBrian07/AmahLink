@@ -25,6 +25,11 @@ describe("media upload policy", () => {
     expect(normalizeMimeType(" Video/MP4; codecs=avc1.42E01E,mp4a.40.2 ")).toBe("video/mp4");
   });
 
+  it("accepts common browser aliases for MP3 and WAV files", () => {
+    expect(validateUploadFile({ mediaType: "MUSIC", fileName: "song.mp3", mimeType: "audio/mp3", sizeBytes: 1024 })).toBe("audio/mpeg");
+    expect(validateUploadFile({ mediaType: "MUSIC", fileName: "song.wav", mimeType: "audio/x-wav", sizeBytes: 1024 })).toBe("audio/wav");
+  });
+
   it("still rejects unsupported media types with a client error", () => {
     expect(() => validateUploadFile({
       mediaType: "AUDIO",

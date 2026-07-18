@@ -39,7 +39,14 @@ export function validateUploadFile(input: { mediaType: MediaType; fileName: stri
 }
 
 export function normalizeMimeType(mimeType: string) {
-  return mimeType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  const normalized = mimeType.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  return ({
+    "audio/mp3": "audio/mpeg",
+    "audio/x-mp3": "audio/mpeg",
+    "audio/x-wav": "audio/wav",
+    "audio/wave": "audio/wav",
+    "audio/vnd.wave": "audio/wav"
+  } as Record<string, string>)[normalized] ?? normalized;
 }
 
 export function storageKeyForUpload(input: { mediaType: MediaType; mediaAssetId?: string; uploadId: string; fileName: string }) {
