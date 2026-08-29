@@ -19,6 +19,14 @@ apps/web/node_modules
 packages/*/dist
 packages/*/node_modules
 
+AGENTS.md
+CLAUDE.md
+.claude
+.cursor
+.idea
+.vscode
+*.apk
+*.aab
 *.jks
 keystore.properties
 local.properties
