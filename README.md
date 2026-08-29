@@ -1,18 +1,20 @@
 # AmahLink
 
-AmahLink is a private family companion system for one bedside Android tablet and one responsive family dashboard.
+AmahLink is a private family companion system for one bedside Android tablet and one family dashboard.
 
-The implementation uses:
-
-- `apps/web`: Next.js dashboard and REST API for Railway
-- `apps/android`: Kotlin / Jetpack Compose Android tablet app
-- `packages/*`: shared TypeScript contracts and validation
-- Railway PostgreSQL and Railway Storage Bucket
-- Railway-authorized calls with LiveKit Cloud audio/video transport
+Family members can call the tablet, send recorded video and audio, schedule local playback, and see whether the bedside is occupied. The tablet is a soft kiosk: it survives reboot, works on hospital Wi-Fi, plays downloaded media offline, and blacks out overnight.
 
 Firebase and Google Play are not required. LiveKit Cloud is used only during active calls.
 
-## Quick Start
+## Repository
+
+- `apps/web`: Next.js dashboard and REST API
+- `apps/android`: Kotlin / Jetpack Compose tablet app
+- `packages/*`: shared TypeScript contracts and validation
+
+The web app stores metadata in PostgreSQL and media in an S3-compatible bucket. Railway is the documented host; any similar setup works.
+
+## Quick start
 
 ```bash
 pnpm install
@@ -23,43 +25,45 @@ pnpm seed:admin
 pnpm dev
 ```
 
-For Android:
+Set `AUTH_SECRET` to a long random value before any real deployment. Changing it invalidates sessions and tablet pairing.
+
+## Android
 
 ```bash
+cp apps/android/local.properties.example apps/android/local.properties
+# Set sdk.dir and AMAHLINK_SERVER_URL
 cd apps/android
 ./gradlew testDebugUnitTest
-./gradlew assembleDebug assembleRelease
+./gradlew assembleDebug
 ```
 
-Built APK artifacts are copied by:
+Signed releases need a local keystore. Copy `apps/android/keystore.properties.example` and follow [`docs/RELEASE_SIGNING.md`](docs/RELEASE_SIGNING.md).
 
 ```bash
 scripts/create-release.sh 1.0.0
 ```
 
-For the one-time Redmi kiosk installation and physical acceptance process, follow [`docs/REDMI_DEPLOYMENT.md`](docs/REDMI_DEPLOYMENT.md). The USB workflow is:
+Redmi kiosk provisioning is documented in [`docs/REDMI_DEPLOYMENT.md`](docs/REDMI_DEPLOYMENT.md).
 
-```bash
-scripts/provision-redmi.sh releases/AmahLink-v1.0.0.apk
-scripts/verify-redmi.sh
-```
+## Documentation
 
-## Current Verification
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- [`docs/API.md`](docs/API.md)
+- [`docs/RAILWAY_DEPLOYMENT.md`](docs/RAILWAY_DEPLOYMENT.md)
+- [`docs/TESTING.md`](docs/TESTING.md)
+- [`docs/PRODUCTION_READINESS.md`](docs/PRODUCTION_READINESS.md)
 
-- Web TypeScript: passed
-- Web tests: passed
-- Web production build: passed with a local build-time `DATABASE_URL`
-- Android unit tests: passed
-- Android debug APK: built
-- Android signed release APK: built
-- Android release lint: passed
+## Local secrets
 
-## Important Local Files
+These files are gitignored and must not be committed:
 
-These files are intentionally ignored:
-
+- `.env`
 - `apps/android/local.properties`
 - `apps/android/keystore.properties`
-- `apps/android/amahlink-release.jks`
+- `apps/android/*.jks`
 
 Do not lose the release keystore. Future APK updates must be signed with the same key.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
