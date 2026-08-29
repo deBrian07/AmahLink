@@ -18,8 +18,8 @@
 - [x] Railway-authorized LiveKit token generation
 - [x] LiveKit browser and Android room clients
 - [x] Debug and signed release APK build
-- [ ] Verify calls on the actual hospital network
+- [ ] Set `AUTH_SECRET` and other production Railway secrets
 - [ ] Configure LiveKit Cloud credentials on Railway
-- [ ] Back up release keystore
-- [ ] Set production Railway secrets
-- [ ] Pair the physical Redmi tablet
+- [ ] Back up the release keystore in two secure places
+- [ ] Pair a physical tablet
+- [ ] Verify calls on the target hospital or bedside network

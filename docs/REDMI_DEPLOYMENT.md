@@ -19,7 +19,7 @@ This does not provide remote shell access. The dashboard can call, sync, play, s
 ## Before Provisioning
 
 1. Back up `apps/android/amahlink-release.jks` and its passwords in two secure places. Every future APK must use this same key.
-2. Confirm the release build contains the production Railway URL in `apps/android/local.properties`:
+2. Confirm the release build contains your deployed dashboard URL in `apps/android/local.properties`:
 
    ```properties
    AMAHLINK_SERVER_URL=https://your-domain.up.railway.app
@@ -31,7 +31,7 @@ This does not provide remote shell access. The dashboard can call, sync, play, s
    cd apps/android
    ./gradlew clean testDebugUnitTest lintRelease assembleRelease
    cd ../..
-   scripts/create-release.sh 1.0.7
+   scripts/create-release.sh 1.0.0
    ```
 
 4. Factory-reset the Redmi. Device-owner provisioning only works on an unprovisioned device. During Android setup, do not add a Google/Xiaomi account and do not set a PIN, pattern, fingerprint, or face unlock.
@@ -42,7 +42,7 @@ This does not provide remote shell access. The dashboard can call, sync, play, s
 From the repository root:
 
 ```bash
-scripts/provision-redmi.sh releases/AmahLink-v1.0.7.apk
+scripts/provision-redmi.sh releases/AmahLink-v1.0.0.apk
 scripts/verify-redmi.sh
 ```
 
@@ -51,7 +51,7 @@ The provisioning script stops with an error unless the release package is runnin
 If HyperOS blocks `adb install` behind a Xiaomi-account requirement, copy the verified release APK to the tablet, open it from **Downloads**, approve the ordinary Android package installer, then run:
 
 ```bash
-AMAHLINK_PREINSTALLED=1 scripts/provision-redmi.sh releases/AmahLink-v1.0.7.apk
+AMAHLINK_PREINSTALLED=1 scripts/provision-redmi.sh releases/AmahLink-v1.0.0.apk
 scripts/verify-redmi.sh
 ```
 
@@ -76,9 +76,7 @@ The dashboard's volume and brightness sliders control Android system settings. I
 Large music collections can stay off Railway Storage. AmahLink copies the MP3 files through USB-C, verifies every file on the tablet, and registers only playlist metadata with Railway:
 
 ```bash
-scripts/send-local-playlist.sh \
-  "/path/to/music-folder" \
-  "歌仔戲"
+scripts/send-local-playlist.sh /path/to/music-folder "Playlist title"
 ```
 
 The script sends audio files first and `manifest.json` last. The manifest contains file sizes, durations, and SHA-256 checksums. The tablet does not show the playlist on the dashboard until all files pass verification. The dashboard then offers **Play in order** and **Shuffle** under **Play something now**. Keep a backup of the source folder: these tracks are local to this tablet and are not stored in Railway.
