@@ -2,6 +2,7 @@
   "name": "amahlink",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "packageManager": "pnpm@11.9.0",
   "scripts": {
     "dev": "pnpm --filter @amahlink/web dev",
