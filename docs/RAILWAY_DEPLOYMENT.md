@@ -26,7 +26,7 @@ Copy `.env.example` into Railway variables and set real values:
 
 - `DATABASE_URL`: Railway PostgreSQL URL
 - `APP_URL`: deployed dashboard URL
-- `AUTH_SECRET`: optional; set one random value if you want stronger session/token hashing, otherwise leave blank for the private one-family deployment
+- `AUTH_SECRET`: required in production; generate a long random value. Changing it invalidates sessions and tablet pairing.
 - `ADMIN_EMAIL`: first admin email
 - `ADMIN_INITIAL_PASSWORD`: first admin password
 - `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_BUCKET`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`: Railway Storage S3-compatible credentials

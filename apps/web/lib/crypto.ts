@@ -13,7 +13,10 @@ export function hmacHash(value: string, secretName = "AUTH_SECRET"): string {
   const secret =
     process.env[secretName] ??
     process.env.AUTH_SECRET ??
-    "amahlink-dev-only-secret";
+    (process.env.NODE_ENV === "production" ? "" : "amahlink-dev-only-secret");
+  if (!secret) {
+    throw new Error(`${secretName} or AUTH_SECRET is required in production`);
+  }
   return crypto.createHmac("sha256", secret).update(value).digest("hex");
 }
 
