@@ -9,7 +9,7 @@ These are ignored and must not be committed:
 - `apps/android/amahlink-release.jks`
 - `apps/android/keystore.properties`
 
-This workspace currently has a generated local release keystore so `assembleRelease` succeeds. Store a backup securely.
+Copy `apps/android/keystore.properties.example` to `apps/android/keystore.properties` and fill in local values. Store a keystore backup securely.
 
 ## Generate A New Keystore
 

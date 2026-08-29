@@ -1,0 +1,7 @@
+sdk.dir=/absolute/path/to/Android/sdk
+
+# Emulator talking to a local Next.js server:
+AMAHLINK_SERVER_URL=http://10.0.2.2:3000
+
+# Physical tablet or deployed dashboard:
+# AMAHLINK_SERVER_URL=https://your-domain.up.railway.app
