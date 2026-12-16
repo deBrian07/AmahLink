@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     const deviceToken = randomToken(40);
     const { device, replacedDeviceId } = await prisma.$transaction(async (tx) => {
       const claimed = await tx.pairingCode.updateMany({
-        where: { id: pairing.id, usedAt: null, expiresAt: { gt: now } },
+        where: { id: pairing.id, codeHash, usedAt: null, expiresAt: { equals: pairing.expiresAt, gt: now } },
         data: { usedAt: now }
       });
       if (claimed.count !== 1) throw fail("Pairing code is invalid or expired", 401);

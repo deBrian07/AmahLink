@@ -4,8 +4,27 @@ data class ApiEnvelope<T>(val ok: Boolean, val data: T?, val error: ApiError?)
 data class ApiError(val message: String)
 
 data class StartPairingRequest(val deviceName: String, val location: String, val deviceType: String = "BEDSIDE_TABLET", val appVersion: String)
-data class StartPairingResponse(val pairingId: String, val pairingCode: String, val deviceToken: String, val expiresAt: String)
-data class PairingStatusResponse(val paired: Boolean, val expired: Boolean, val deviceId: String?, val manifestRevision: Int?)
+data class StartPairingResponse(
+    val pairingId: String,
+    val pairingCode: String,
+    val deviceToken: String,
+    val expiresAt: String,
+    val expiresInMs: Long? = null
+)
+
+data class RefreshPairingRequest(val pairingId: String, val pairingCode: String, val deviceToken: String)
+
+data class PairingStatusResponse(
+    val paired: Boolean,
+    val expired: Boolean,
+    val deviceId: String? = null,
+    val manifestRevision: Int? = null,
+    val pairingId: String? = null,
+    val pairingCode: String? = null,
+    val deviceToken: String? = null,
+    val expiresAt: String? = null,
+    val expiresInMs: Long? = null
+)
 
 data class HeartbeatRequest(
     val deviceId: String,

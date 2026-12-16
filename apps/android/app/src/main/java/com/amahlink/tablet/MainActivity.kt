@@ -11,6 +11,7 @@ import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -82,6 +83,7 @@ import com.amahlink.tablet.sync.HeartbeatRepository
 import com.amahlink.tablet.admin.VolumeScheduleController
 import com.amahlink.tablet.sync.PairingRepository
 import com.amahlink.tablet.sync.SyncRepository
+import com.amahlink.tablet.sync.TabletPairingCode
 import com.amahlink.tablet.worker.HeartbeatWorker
 import com.amahlink.tablet.worker.SyncWorker
 import com.amahlink.tablet.worker.ReliabilityAlarmManager
@@ -91,19 +93,29 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import retrofit2.HttpException
 import javax.inject.Inject
 
 data class TabletUiState(
     val settings: AppSettings? = null,
-    val pairingCode: String? = null,
+    val pairingCode: TabletPairingCode? = null,
     val connected: Boolean = false,
     val message: String = "",
+    val pairingOffline: Boolean = false,
+    val rePairing: Boolean = false,
+    val rePairError: String? = null,
     val incomingCallId: String? = null,
     val activeCallId: String? = null,
     val inCall: Boolean = false,
@@ -145,6 +157,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         ReliabilityAlarmManager.schedule(this)
+        viewModel.checkPairing()
     }
 
     @Suppress("DEPRECATION")
@@ -210,17 +223,20 @@ class TabletViewModel @Inject constructor(
     private val _ui = MutableStateFlow(TabletUiState())
     val ui: StateFlow<TabletUiState> = _ui.asStateFlow()
     private val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    private val pairingChecks = Channel<Unit>(Channel.CONFLATED)
+    private var pairingRefreshRequested = false
     private var reconnectJob: Job? = null
     private var callJob: Job? = null
     private var captivePortalNetwork: Network? = null
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
+            checkPairing()
             if (hasInternetNetwork()) handleNetworkAvailable()
         }
 
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
             if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)) {
-                _ui.update { it.copy(connected = false) }
+                _ui.update { it.copy(connected = false, pairingCode = null, pairingOffline = true, message = "請先登入 Wi-Fi") }
                 if (captivePortalNetwork != network) {
                     captivePortalNetwork = network
                     openHospitalLogin()
@@ -230,6 +246,7 @@ class TabletViewModel @Inject constructor(
                 }
                 return
             }
+            checkPairing()
             if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                 capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
             ) {
@@ -240,10 +257,7 @@ class TabletViewModel @Inject constructor(
 
         override fun onLost(network: Network) {
             if (captivePortalNetwork == network) captivePortalNetwork = null
-            viewModelScope.launch {
-                delay(500)
-                _ui.update { it.copy(connected = preferences.current().paired && hasInternetNetwork()) }
-            }
+            checkPairing()
         }
     }
 
@@ -259,12 +273,24 @@ class TabletViewModel @Inject constructor(
                 _ui.update {
                     it.copy(
                         settings = settings,
-                        connected = settings.paired && hasInternetNetwork(),
+                        connected = it.connected && settings.paired && it.settings?.serverUrl == settings.serverUrl,
                         nightModeOverride = settings.nightModeOverride
                     )
                 }
-                if (!settings.paired) startPairing()
             }
+        }
+        viewModelScope.launch {
+            preferences.settings
+                .map { it.serverUrl to it.paired }
+                .distinctUntilChanged()
+                .collectLatest { (_, paired) ->
+                    _ui.update { it.copy(pairingCode = null, pairingOffline = false, message = "") }
+                    if (paired) return@collectLatest
+                    while (true) {
+                        val activeCode = syncPairing()
+                        withTimeoutOrNull(if (activeCode) 5_000L else 10_000L) { pairingChecks.receive() }
+                    }
+                }
         }
         viewModelScope.launch {
             while (true) {
@@ -290,19 +316,24 @@ class TabletViewModel @Inject constructor(
                 if (paired) {
                     runDeviceRequest { syncRepository.syncNow() }
                     ScheduleAlarmManager.scheduleAll(context, database)
-                } else {
-                    runCatching { pairingRepository.pollPairing() }
                 }
                 delay(60_000)
             }
         }
         viewModelScope.launch {
             while (true) {
-                runDeviceRequest {
-                    commandRepository.poll(
-                        onIncomingCall = { callId -> _ui.update { it.copy(incomingCallId = callId) } },
-                        onEndCall = { endCallLocally() }
-                    )
+                val settings = preferences.current()
+                if (settings.paired && hasPairingNetwork()) {
+                    val reachable = runDeviceRequest {
+                        commandRepository.poll(
+                            onIncomingCall = { callId -> _ui.update { it.copy(incomingCallId = callId) } },
+                            onEndCall = { endCallLocally() }
+                        )
+                    }
+                    _ui.update {
+                        it.copy(connected = reachable && hasPairingNetwork() &&
+                            it.settings?.deviceId == settings.deviceId && it.settings?.serverUrl == settings.serverUrl)
+                    }
                 }
                 delay(2_000)
             }
@@ -325,7 +356,6 @@ class TabletViewModel @Inject constructor(
     }
 
     private fun handleNetworkAvailable() {
-        _ui.update { it.copy(connected = it.settings?.paired == true) }
         reconnectJob?.cancel()
         reconnectJob = viewModelScope.launch {
             delay(1_000)
@@ -334,14 +364,58 @@ class TabletViewModel @Inject constructor(
         }
     }
 
-    private suspend fun startPairing() {
-        runCatching { pairingRepository.ensurePairingSession() }
-            .onSuccess { code -> _ui.update { it.copy(pairingCode = code, message = "等待阿家配對") } }
-            .onFailure { error -> _ui.update { it.copy(message = error.message ?: "Pairing unavailable") } }
+    fun checkPairing() {
+        if (!hasPairingNetwork()) {
+            val message = if (captivePortalNetwork != null) "請先登入 Wi-Fi" else "請檢查 Wi-Fi，平板會自動重試"
+            _ui.update { it.copy(connected = false, pairingCode = null, pairingOffline = true, message = message) }
+        }
+        pairingChecks.trySend(Unit)
     }
 
-    private suspend fun runDeviceRequest(block: suspend () -> Unit) {
-        runCatching { block() }.onFailure { error ->
+    fun retryPairing() {
+        pairingRefreshRequested = true
+        checkPairing()
+    }
+
+    private fun hasPairingNetwork(): Boolean {
+        val network = connectivityManager.activeNetwork ?: return false
+        val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
+        return !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
+    }
+
+    private suspend fun syncPairing(): Boolean {
+        if (!hasPairingNetwork()) {
+            val message = if (captivePortalNetwork != null) "請先登入 Wi-Fi" else "請檢查 Wi-Fi，平板會自動重試"
+            _ui.update { it.copy(pairingCode = null, pairingOffline = true, message = message) }
+            return false
+        }
+        return try {
+            val refreshRequested = pairingRefreshRequested
+            pairingRefreshRequested = false
+            val code = withTimeout(15_000L) {
+                pairingRepository.syncPairing(refreshRequested) {
+                    _ui.update { it.copy(pairingCode = null, pairingOffline = false, message = "") }
+                }
+            }
+            val online = hasPairingNetwork()
+            val visibleCode = code?.takeIf { online && it.validUntilElapsedMs > SystemClock.elapsedRealtime() }
+            _ui.update { it.copy(pairingCode = visibleCode, pairingOffline = !online, message = "") }
+            visibleCode != null
+        } catch (_: TimeoutCancellationException) {
+            _ui.update { it.copy(pairingCode = null, pairingOffline = true, message = "連線逾時，平板會自動重試") }
+            false
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            _ui.update { it.copy(pairingCode = null, pairingOffline = true, message = "無法連線到 AmahLink，平板會自動重試") }
+            diagnostics.logRateLimited("pairing_sync_failed", error::class.java.simpleName)
+            false
+        }
+    }
+
+    private suspend fun runDeviceRequest(block: suspend () -> Unit): Boolean {
+        return runCatching { block() }.onFailure { error ->
+            if (error is CancellationException) throw error
             if (error is HttpException && error.code() == 401) {
                 diagnostics.log("device_unpaired", "Credential revoked by dashboard")
                 preferences.unpair()
@@ -349,7 +423,7 @@ class TabletViewModel @Inject constructor(
             } else {
                 diagnostics.logRateLimited("device_request_failed", error.message ?: error::class.java.simpleName)
             }
-        }
+        }.isSuccess
     }
 
     fun answerCall(callId: String) {
@@ -468,18 +542,31 @@ class TabletViewModel @Inject constructor(
     }
 
     fun unpair() {
+        if (_ui.value.rePairing) return
+        _ui.update { it.copy(rePairing = true, rePairError = null) }
         viewModelScope.launch {
-            val settings = preferences.current()
-            val token = settings.deviceToken
-            if (token != null) {
-                val result = runCatching { ApiFactory.create(settings.serverUrl).unpair("Bearer $token") }
-                if (result.isFailure) {
-                    diagnostics.log("unpair_failed", result.exceptionOrNull()?.message ?: "Unknown error")
-                    return@launch
+            try {
+                val settings = preferences.current()
+                settings.deviceToken?.let { token ->
+                    try {
+                        withTimeout(15_000L) { ApiFactory.create(settings.serverUrl).unpair("Bearer $token") }
+                    } catch (error: HttpException) {
+                        if (error.code() != 401) throw error
+                    }
                 }
+                preferences.unpair()
+                _ui.update { it.copy(adminOpen = false) }
+                diagnostics.log("device_unpaired", "Unpaired from tablet settings")
+            } catch (_: TimeoutCancellationException) {
+                _ui.update { it.copy(rePairError = "Connection timed out. Reconnect and try again.") }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _ui.update { it.copy(rePairError = "Couldn't re-pair. Check the connection and try again.") }
+                diagnostics.log("unpair_failed", error::class.java.simpleName)
+            } finally {
+                _ui.update { it.copy(rePairing = false) }
             }
-            preferences.unpair()
-            diagnostics.log("device_unpaired", "Unpaired from tablet settings")
         }
     }
 
@@ -525,7 +612,7 @@ fun TabletApp(viewModel: TabletViewModel) {
         ui.nowPlaying?.isVideo == true -> VideoPlaybackScreen(viewModel)
         blackout -> NightScreen()
         ui.settings?.paired == true -> HomeScreen(ui, viewModel)
-        else -> PairingScreen(ui)
+        else -> PairingScreen(ui, viewModel)
     }
 }
 
@@ -535,15 +622,42 @@ fun NightScreen() {
 }
 
 @Composable
-fun PairingScreen(ui: TabletUiState) {
+private fun PairingScreen(ui: TabletUiState, viewModel: TabletViewModel) {
+    val pairingCode = ui.pairingCode
+    var expired by remember(pairingCode) { mutableStateOf(false) }
+    LaunchedEffect(pairingCode) {
+        if (pairingCode != null) {
+            delay((pairingCode.validUntilElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+            expired = true
+        }
+    }
+    val visibleCode = pairingCode?.takeIf { !expired && it.validUntilElapsedMs > SystemClock.elapsedRealtime() }
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFF8FAF7)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, modifier = Modifier.padding(32.dp)) {
             Text("AmahLink", fontSize = 42.sp, fontWeight = FontWeight.Bold, color = Color(0xFF256A5B))
             Spacer(Modifier.height(32.dp))
-            Text(ui.pairingCode ?: "------", fontSize = 72.sp, fontWeight = FontWeight.Bold, letterSpacing = 10.sp)
+            if (ui.pairingOffline) {
+                Text("Not connected to the internet", fontSize = 38.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            } else if (visibleCode != null) {
+                Text(visibleCode.value, fontSize = 72.sp, fontWeight = FontWeight.Bold, letterSpacing = 10.sp)
+            }
             Spacer(Modifier.height(20.dp))
-            Text("請阿家在網頁輸入這個號碼", fontSize = 28.sp, textAlign = TextAlign.Center)
-            if (ui.message.isNotBlank()) Text(ui.message, modifier = Modifier.padding(top = 20.dp), color = Color(0xFF66736B))
+            Text(
+                when {
+                    ui.pairingOffline -> ui.message.ifBlank { "平板會自動重試" }
+                    visibleCode != null -> "請阿家在網頁輸入這個號碼"
+                    else -> "正在取得配對碼…"
+                },
+                fontSize = 28.sp,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = viewModel::retryPairing) { Text("Retry pairing · 重新配對") }
+                if (ui.pairingOffline) {
+                    OutlinedButton(onClick = viewModel::openWifiSettings) { Text("Wi-Fi") }
+                }
+            }
         }
     }
 }
@@ -590,6 +704,13 @@ fun HomeScreen(ui: TabletUiState, viewModel: TabletViewModel) {
             )
             ui.nowPlaying?.takeUnless { it.isVideo }?.let { nowPlaying ->
                 NowPlayingBanner(nowPlaying.title, Modifier.align(Alignment.TopCenter))
+            }
+            if (!ui.connected) {
+                Text(
+                    "Not connected to the internet",
+                    color = Color(0xFF9B2C2C),
+                    modifier = Modifier.align(Alignment.TopStart).background(Color(0xFFF4F6F2), RoundedCornerShape(8.dp)).padding(8.dp)
+                )
             }
             Row(
                 modifier = Modifier.align(Alignment.TopEnd),
@@ -687,6 +808,7 @@ private fun PresenceButton(
 fun AdminDialog(ui: TabletUiState, viewModel: TabletViewModel, onDismiss: () -> Unit) {
     var pin by remember { mutableStateOf("") }
     var unlocked by remember { mutableStateOf(false) }
+    var confirmRePair by remember { mutableStateOf(false) }
     var serverUrl by remember(ui.settings?.serverUrl) { mutableStateOf(ui.settings?.serverUrl ?: "") }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -700,7 +822,10 @@ fun AdminDialog(ui: TabletUiState, viewModel: TabletViewModel, onDismiss: () -> 
                     OutlinedTextField(value = serverUrl, onValueChange = { serverUrl = it }, label = { Text("Server URL") })
                     Button(onClick = { viewModel.setServerUrl(serverUrl) }) { Text("Save server") }
                     Button(onClick = { viewModel.syncNow() }) { Text("Manual sync") }
-                    OutlinedButton(onClick = { viewModel.unpair() }) { Text("Unpair device") }
+                    OutlinedButton(onClick = { confirmRePair = true }, enabled = ui.settings?.paired == true && !ui.rePairing) {
+                        Text(if (ui.rePairing) "Re-pairing…" else "Re-pair device")
+                    }
+                    ui.rePairError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Text("Device: ${ui.settings?.deviceId ?: "Not paired"}")
                     Text("App: ${BuildConfig.VERSION_NAME}")
                     Text("Kiosk: ${if (DedicatedDeviceManager.isDeviceOwner(androidx.compose.ui.platform.LocalContext.current)) "Device owner" else "Not provisioned"}")
@@ -710,6 +835,20 @@ fun AdminDialog(ui: TabletUiState, viewModel: TabletViewModel, onDismiss: () -> 
         },
         confirmButton = { Button(onClick = onDismiss) { Text("Close") } }
     )
+    if (confirmRePair) {
+        AlertDialog(
+            onDismissRequest = { confirmRePair = false },
+            title = { Text("Re-pair this tablet?") },
+            text = { Text("This disconnects the current pairing. Enter the new code in the dashboard to reconnect.") },
+            confirmButton = {
+                Button(onClick = {
+                    confirmRePair = false
+                    viewModel.unpair()
+                }) { Text("Re-pair") }
+            },
+            dismissButton = { OutlinedButton(onClick = { confirmRePair = false }) { Text("Cancel") } }
+        )
+    }
 }
 
 private fun formatMinutes(minutes: Int): String {

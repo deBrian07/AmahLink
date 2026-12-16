@@ -1,6 +1,7 @@
 import { hmacHash } from "@/lib/crypto";
 import { fail, handleRouteError, ok } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
+import { claimedPairingStatus, pairingExpiry } from "@/lib/tablet-pairing";
 
 export async function GET(request: Request) {
   try {
@@ -10,12 +11,10 @@ export async function GET(request: Request) {
     if (!pairingId || !pairingCode) return fail("pairingId and pairingCode are required", 422);
     const pairing = await prisma.pairingCode.findUnique({ where: { id: pairingId } });
     if (!pairing || pairing.codeHash !== hmacHash(pairingCode, "PAIRING_SECRET")) return fail("Pairing session not found", 404);
-    if (pairing.expiresAt < new Date() && !pairing.claimedDeviceId) {
-      return ok({ paired: false, expired: true });
-    }
-    if (!pairing.claimedDeviceId) return ok({ paired: false, expired: false });
-    const device = await prisma.device.findUnique({ where: { id: pairing.claimedDeviceId } });
-    return ok({ paired: true, expired: false, deviceId: pairing.claimedDeviceId, manifestRevision: device?.manifestRevision ?? 1 });
+    const init = { headers: { "Cache-Control": "no-store" } };
+    if (pairing.claimedDeviceId) return ok(await claimedPairingStatus(pairing.claimedDeviceId), init);
+    const expiry = pairingExpiry(pairing.expiresAt);
+    return ok({ paired: false, expired: expiry.expiresInMs === 0, ...expiry }, init);
   } catch (error) {
     return handleRouteError(error);
   }

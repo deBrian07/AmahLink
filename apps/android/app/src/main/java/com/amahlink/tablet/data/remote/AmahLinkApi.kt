@@ -15,6 +15,9 @@ interface AmahLinkApi {
     @POST("/api/tablet/pairing/start")
     suspend fun startPairing(@Body body: StartPairingRequest): ApiEnvelope<StartPairingResponse>
 
+    @POST("/api/tablet/pairing/refresh")
+    suspend fun refreshPairing(@Body body: RefreshPairingRequest): ApiEnvelope<PairingStatusResponse>
+
     @GET("/api/tablet/pairing/status")
     suspend fun pairingStatus(@Query("pairingId") pairingId: String, @Query("pairingCode") pairingCode: String): ApiEnvelope<PairingStatusResponse>
 

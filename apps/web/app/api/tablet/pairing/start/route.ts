@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { hmacHash, randomToken, sixDigitCode } from "@/lib/crypto";
-import { handleRouteError, ok } from "@/lib/json";
+import { fail, handleRouteError, ok } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
+import { isPairingCodeCollision, pairingExpiry, PAIRING_CODE_ATTEMPTS, TABLET_PAIRING_TTL_MS } from "@/lib/tablet-pairing";
 
 const startSchema = z.object({
   deviceName: z.string().trim().min(1).max(120).default("Grandma's Bedside Tablet"),
@@ -13,20 +14,25 @@ const startSchema = z.object({
 export async function POST(request: Request) {
   try {
     const body = startSchema.parse(await request.json().catch(() => ({})));
-    const pairingCode = sixDigitCode();
     const deviceToken = randomToken(40);
-    const pairing = await prisma.pairingCode.create({
-      data: {
-        codeHash: hmacHash(pairingCode, "PAIRING_SECRET"),
-        pendingDeviceTokenHash: hmacHash(deviceToken, "DEVICE_TOKEN_SECRET"),
-        deviceName: body.deviceName,
-        location: body.location,
-        deviceType: body.deviceType,
-        appVersion: body.appVersion,
-        expiresAt: new Date(Date.now() + 10 * 60 * 1000)
+    const pendingDeviceTokenHash = hmacHash(deviceToken, "DEVICE_TOKEN_SECRET");
+    for (let attempt = 0; attempt < PAIRING_CODE_ATTEMPTS; attempt++) {
+      const pairingCode = sixDigitCode();
+      try {
+        const pairing = await prisma.pairingCode.create({
+          data: {
+            ...body,
+            codeHash: hmacHash(pairingCode, "PAIRING_SECRET"),
+            pendingDeviceTokenHash,
+            expiresAt: new Date(Date.now() + TABLET_PAIRING_TTL_MS)
+          }
+        });
+        return ok({ pairingId: pairing.id, pairingCode, deviceToken, ...pairingExpiry(pairing.expiresAt) });
+      } catch (error) {
+        if (!isPairingCodeCollision(error)) throw error;
       }
-    });
-    return ok({ pairingId: pairing.id, pairingCode, deviceToken, expiresAt: pairing.expiresAt });
+    }
+    return fail("Could not allocate a pairing code. Try again.", 503);
   } catch (error) {
     return handleRouteError(error);
   }
