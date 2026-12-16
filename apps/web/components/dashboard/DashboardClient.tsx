@@ -42,13 +42,13 @@ export function DashboardClient({
 }) {
   const router = useRouter();
   const [view, setView] = useState<View>("home");
-  const [calling, setCalling] = useState(false);
-  const closeCall = useCallback(() => setCalling(false), []);
+  const [callingDeviceId, setCallingDeviceId] = useState<string | null>(null);
+  const closeCall = useCallback(() => setCallingDeviceId(null), []);
   const device = devices[0] ?? null;
   const reload = () => router.refresh();
 
   useEffect(() => {
-    if (calling) return;
+    if (callingDeviceId) return;
     const refresh = () => {
       if (document.visibilityState === "visible") router.refresh();
     };
@@ -58,7 +58,7 @@ export function DashboardClient({
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [calling, router]);
+  }, [callingDeviceId, router]);
 
   async function logout() {
     await apiFetch("/api/auth/logout", { method: "POST", body: "{}" });
@@ -119,9 +119,8 @@ export function DashboardClient({
                 volumeScheduleLevel={device?.volumeScheduleLevel ?? 0.8}
                 volumeScheduleActive={device?.volumeScheduleActive ?? false}
                 presenceState={device?.presenceState ?? "UNKNOWN"}
-                onStartCall={() => setCalling(true)}
+                onStartCall={() => setCallingDeviceId(device?.id ?? null)}
               />
-              <CallPanel deviceId={device?.id ?? null} active={calling} onClose={closeCall} />
               <UpcomingSchedules schedules={schedules} onOpen={() => setView("schedules")} />
             </div>
           </div>
@@ -143,6 +142,7 @@ export function DashboardClient({
           </div>
         ) : null}
       </div>
+      {callingDeviceId && <CallPanel deviceId={callingDeviceId} onClose={closeCall} />}
     </>
   );
 }

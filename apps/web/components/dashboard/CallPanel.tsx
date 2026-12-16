@@ -5,16 +5,27 @@ import { PhoneOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api";
 
-export function CallPanel({ deviceId, active, onClose }: { deviceId: string | null; active: boolean; onClose: () => void }) {
-  const [callId, setCallId] = useState<string | null>(null);
-  const [status, setStatus] = useState("Ready");
+function endCallSession(callId: string, endReason: string) {
+  return apiFetch(`/api/calls/${callId}/end`, { method: "POST", body: JSON.stringify({ endReason }) });
+}
+
+export function CallPanel({ deviceId, onClose }: { deviceId: string; onClose: () => void }) {
+  const [status, setStatus] = useState("Starting call...");
+  const [ending, setEnding] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const callIdRef = useRef<string | null>(null);
   const localVideo = useRef<HTMLVideoElement | null>(null);
   const remoteVideo = useRef<HTMLVideoElement | null>(null);
   const roomRef = useRef<Room | null>(null);
   const closingRef = useRef(false);
 
   useEffect(() => {
-    if (!active || !deviceId) return;
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     let statusTimer: number | undefined;
     let currentCallId: string | null = null;
@@ -33,10 +44,7 @@ export function CallPanel({ deviceId, active, onClose }: { deviceId: string | nu
         closingRef.current = true;
         setStatus("Call ended");
         if (currentCallId) {
-          void apiFetch(`/api/calls/${currentCallId}/end`, {
-            method: "POST",
-            body: JSON.stringify({ endReason: "browser disconnected" })
-          }).finally(onClose);
+          void endCallSession(currentCallId, "browser disconnected").catch(() => {}).finally(onClose);
         } else {
           onClose();
         }
@@ -49,25 +57,37 @@ export function CallPanel({ deviceId, active, onClose }: { deviceId: string | nu
         method: "POST",
         body: JSON.stringify({ deviceId })
       });
-      if (cancelled) return;
+      if (cancelled) {
+        await endCallSession(created.call.id, "dashboard closed while starting");
+        return;
+      }
       currentCallId = created.call.id;
-      setCallId(created.call.id);
+      callIdRef.current = currentCallId;
 
       const join = await apiFetch<{ url: string; token: string }>(`/api/calls/${created.call.id}/token`, {
         method: "POST",
         body: "{}"
       });
-      if (cancelled) return;
+      if (cancelled || closingRef.current) return;
       await room.connect(join.url, join.token);
+      if (cancelled || closingRef.current) {
+        await room.disconnect();
+        return;
+      }
       await room.localParticipant.enableCameraAndMicrophone();
+      if (cancelled || closingRef.current) {
+        await room.disconnect();
+        return;
+      }
       const camera = room.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack;
       if (camera && localVideo.current) camera.attach(localVideo.current);
       setStatus("Ringing tablet...");
 
       const pollStatus = async () => {
-        if (cancelled) return;
+        if (cancelled || closingRef.current) return;
         try {
           const data = await apiFetch<{ call: { status: string } }>(`/api/calls/${created.call.id}`);
+          if (cancelled || closingRef.current) return;
           if (data.call.status === "ACTIVE" && room.state === ConnectionState.Connected) setStatus("Connected");
           if (data.call.status === "ENDED" || data.call.status === "FAILED" || data.call.status === "MISSED") {
             closingRef.current = true;
@@ -75,6 +95,8 @@ export function CallPanel({ deviceId, active, onClose }: { deviceId: string | nu
             onClose();
             return;
           }
+        } catch {
+          // The next poll can recover a temporary dashboard connection failure.
         } finally {
           if (!cancelled) statusTimer = window.setTimeout(pollStatus, 2_000);
         }
@@ -82,15 +104,15 @@ export function CallPanel({ deviceId, active, onClose }: { deviceId: string | nu
       void pollStatus();
     }
 
-    start().catch((error) => {
+    void Promise.resolve().then(() => {
+      if (!cancelled) return start();
+    }).catch((error) => {
+      if (cancelled || closingRef.current) return;
+      closingRef.current = true;
       setStatus(error instanceof Error ? error.message : "Call failed");
       if (currentCallId) {
-        void apiFetch(`/api/calls/${currentCallId}/end`, {
-          method: "POST",
-          body: JSON.stringify({ endReason: "browser failed to join LiveKit" })
-        });
+        void endCallSession(currentCallId, "browser failed to join LiveKit").catch(() => {});
       }
-      closingRef.current = true;
       room.disconnect();
     });
     return () => {
@@ -101,33 +123,46 @@ export function CallPanel({ deviceId, active, onClose }: { deviceId: string | nu
       room.disconnect();
       roomRef.current = null;
     };
-  }, [active, deviceId, onClose]);
+  }, [deviceId, onClose]);
 
   async function endCall() {
-    closingRef.current = true;
-    if (callId) {
-      await apiFetch(`/api/calls/${callId}/end`, { method: "POST", body: JSON.stringify({ endReason: "dashboard ended" }) });
+    if (ending) return;
+    setEnding(true);
+    try {
+      if (callIdRef.current) await endCallSession(callIdRef.current, "dashboard ended");
+    } catch {
+      setStatus("Couldn't end the call. Try again.");
+      setEnding(false);
+      return;
     }
+    closingRef.current = true;
     roomRef.current?.disconnect();
     onClose();
   }
 
-  if (!active) return null;
   return (
-    <section className="rounded-lg border border-[#dbe4dc] bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between gap-4">
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="call-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        void endCall();
+      }}
+      className="fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-xl border border-[#dbe4dc] bg-white p-4 shadow-2xl backdrop:bg-black/55 sm:p-5"
+    >
+      <header className="flex items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-semibold">Call Grandma</h2>
-          <p className="text-sm text-[#66736b]">{status}</p>
+          <h2 id="call-title" className="text-lg font-semibold">Call Grandma</h2>
+          <p role="status" className="text-sm text-[#66736b]">{status}</p>
         </div>
-        <button type="button" onClick={endCall} className="flex items-center gap-2 rounded-md bg-[#b42318] px-4 py-3 font-semibold text-white">
-          <PhoneOff size={18} /> End
+        <button type="button" onClick={endCall} disabled={ending} className="flex min-h-11 shrink-0 items-center gap-2 rounded-md bg-[#b42318] px-3 font-semibold text-white disabled:opacity-60">
+          <PhoneOff size={17} aria-hidden="true" /> {ending ? "Ending…" : "End call"}
         </button>
+      </header>
+      <div className="relative mt-4 overflow-hidden rounded-lg bg-black">
+        <video ref={remoteVideo} autoPlay playsInline className="aspect-video w-full object-contain" />
+        <video ref={localVideo} autoPlay muted playsInline className="absolute right-2 bottom-2 aspect-video w-1/4 rounded-md border border-white/30 bg-black object-cover shadow-lg" />
       </div>
-      <div className="mt-4 grid gap-3 md:grid-cols-2">
-        <video ref={remoteVideo} autoPlay playsInline className="aspect-video w-full rounded-md bg-black object-cover" />
-        <video ref={localVideo} autoPlay muted playsInline className="aspect-video w-full rounded-md bg-black object-cover" />
-      </div>
-    </section>
+    </dialog>
   );
 }
