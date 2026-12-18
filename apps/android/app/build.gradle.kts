@@ -98,6 +98,7 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")
 
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("androidx.health.connect:connect-client:1.1.0-alpha12")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
 
     implementation("androidx.media3:media3-exoplayer:1.5.1")

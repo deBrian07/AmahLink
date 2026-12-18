@@ -15,6 +15,7 @@ import com.amahlink.tablet.domain.NightModePolicy
 import com.amahlink.tablet.admin.SystemControls
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -41,9 +42,11 @@ class HeartbeatRepository @Inject constructor(
         val isCharging = chargingStatus == BatteryManager.BATTERY_STATUS_CHARGING || chargingStatus == BatteryManager.BATTERY_STATUS_FULL
         val stat = StatFs(context.filesDir.absolutePath)
         val media = dao.allMedia()
+        val now = Instant.now()
+        val zone = ZoneId.systemDefault()
         val request = HeartbeatRequest(
             deviceId = deviceId,
-            timestamp = Instant.now().toString(),
+            timestamp = now.toString(),
             batteryPercent = level,
             isCharging = isCharging,
             availableStorageBytes = stat.availableBytes,
@@ -60,8 +63,10 @@ class HeartbeatRepository @Inject constructor(
             failedDownloadCount = media.count { it.downloadState == "FAILED" },
             presenceState = settings.presenceState,
             nightModeActive = NightModePolicy.isQuietHours(
+                instant = now,
                 startMinutes = settings.nightModeStartMinutes,
-                endMinutes = settings.nightModeEndMinutes
+                endMinutes = settings.nightModeEndMinutes,
+                zone = zone
             ) && !settings.nightModeOverride,
             nightModeOverride = settings.nightModeOverride,
             nightModeStartMinutes = settings.nightModeStartMinutes,
@@ -70,7 +75,8 @@ class HeartbeatRepository @Inject constructor(
             volumeScheduleStartMinutes = settings.volumeScheduleStartMinutes,
             volumeScheduleEndMinutes = settings.volumeScheduleEndMinutes,
             volumeScheduleLevel = settings.volumeScheduleLevel,
-            volumeScheduleActive = settings.volumeScheduleActive
+            volumeScheduleActive = settings.volumeScheduleActive,
+            timezone = zone.id
         )
         ApiFactory.create(settings.serverUrl).heartbeat("Bearer $token", request)
     }

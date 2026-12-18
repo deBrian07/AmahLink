@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewModelScope
 import androidx.media3.ui.PlayerView
 import androidx.room.Room
@@ -84,6 +85,10 @@ import com.amahlink.tablet.admin.VolumeScheduleController
 import com.amahlink.tablet.sync.PairingRepository
 import com.amahlink.tablet.sync.SyncRepository
 import com.amahlink.tablet.sync.TabletPairingCode
+import com.amahlink.tablet.ui.WellnessDialog
+import com.amahlink.tablet.wellness.WellnessAction
+import com.amahlink.tablet.wellness.WellnessController
+import com.amahlink.tablet.wellness.WellnessViewState
 import com.amahlink.tablet.worker.HeartbeatWorker
 import com.amahlink.tablet.worker.SyncWorker
 import com.amahlink.tablet.worker.ReliabilityAlarmManager
@@ -106,6 +111,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import retrofit2.HttpException
+import java.time.ZoneId
 import javax.inject.Inject
 
 data class TabletUiState(
@@ -120,6 +126,7 @@ data class TabletUiState(
     val activeCallId: String? = null,
     val inCall: Boolean = false,
     val quietHours: Boolean = NightModePolicy.isQuietHours(),
+    val timeZone: String = ZoneId.systemDefault().id,
     val nightModeOverride: Boolean = false,
     val nowPlaying: NowPlayingInfo? = null,
     val adminOpen: Boolean = false
@@ -128,6 +135,7 @@ data class TabletUiState(
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val viewModel: TabletViewModel by viewModels()
+    private val wellness = WellnessController(this)
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -144,19 +152,20 @@ class MainActivity : ComponentActivity() {
         }
         permissionLauncher.launch(permissions.toTypedArray())
         SyncWorker.schedule(this)
+        wellness.start()
         HeartbeatWorker.schedule(this)
-        ReliabilityAlarmManager.schedule(this)
         handleIntent()
         setContent {
             AmahTheme {
-                TabletApp(viewModel)
+                val wellnessState by wellness.state.collectAsState()
+                TabletApp(viewModel, wellnessState, wellness::act, wellness::refresh)
             }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        ReliabilityAlarmManager.schedule(this)
+        scheduleAlarms()
         viewModel.checkPairing()
     }
 
@@ -202,7 +211,11 @@ class MainActivity : ComponentActivity() {
             intent.getStringExtra(ScheduleAlarmManager.EXTRA_MEDIA_ASSET_ID)?.let { viewModel.playMedia(it) }
             intent.getStringExtra(ScheduleAlarmManager.EXTRA_PLAYLIST_ID)?.let { viewModel.playPlaylist(it) }
         }
-        ReliabilityAlarmManager.schedule(this)
+        scheduleAlarms()
+    }
+
+    private fun scheduleAlarms() {
+        lifecycleScope.launch { ReliabilityAlarmManager.scheduleConfigured(this@MainActivity) }
     }
 }
 
@@ -280,6 +293,12 @@ class TabletViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            preferences.settings.map { it.nightModeStartMinutes to it.nightModeEndMinutes }
+                .distinctUntilChanged().collect { (start, end) ->
+                    ReliabilityAlarmManager.scheduleNightBoundary(context, start, end)
+                }
+        }
+        viewModelScope.launch {
             preferences.settings
                 .map { it.serverUrl to it.paired }
                 .distinctUntilChanged()
@@ -306,7 +325,7 @@ class TabletViewModel @Inject constructor(
                 if (runCatching { volumeScheduleController.reconcile() }.getOrDefault(false)) {
                     heartbeatRepository.send(playbackState = if (_ui.value.inCall) "CALLING" else "IDLE")
                 }
-                _ui.update { it.copy(quietHours = quietHours) }
+                _ui.update { it.copy(quietHours = quietHours, timeZone = ZoneId.systemDefault().id) }
                 delay(15_000)
             }
         }
@@ -595,7 +614,12 @@ fun AmahTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun TabletApp(viewModel: TabletViewModel) {
+fun TabletApp(
+    viewModel: TabletViewModel,
+    wellness: WellnessViewState,
+    onWellnessAction: (WellnessAction) -> Unit,
+    refreshWellness: () -> Unit
+) {
     val ui by viewModel.ui.collectAsState()
     val incomingCallId = ui.incomingCallId
     val blackout = ui.quietHours && !ui.nightModeOverride && ui.settings?.paired == true && !ui.inCall && incomingCallId == null
@@ -611,7 +635,7 @@ fun TabletApp(viewModel: TabletViewModel) {
         incomingCallId != null -> IncomingCallScreen(incomingCallId, viewModel)
         ui.nowPlaying?.isVideo == true -> VideoPlaybackScreen(viewModel)
         blackout -> NightScreen()
-        ui.settings?.paired == true -> HomeScreen(ui, viewModel)
+        ui.settings?.paired == true -> HomeScreen(ui, viewModel, wellness, onWellnessAction, refreshWellness)
         else -> PairingScreen(ui, viewModel)
     }
 }
@@ -663,7 +687,14 @@ private fun PairingScreen(ui: TabletUiState, viewModel: TabletViewModel) {
 }
 
 @Composable
-fun HomeScreen(ui: TabletUiState, viewModel: TabletViewModel) {
+fun HomeScreen(
+    ui: TabletUiState,
+    viewModel: TabletViewModel,
+    wellness: WellnessViewState,
+    onWellnessAction: (WellnessAction) -> Unit,
+    refreshWellness: () -> Unit
+) {
+    var showWellness by remember { mutableStateOf(false) }
     var taps by remember { mutableIntStateOf(0) }
     var showPin by remember { mutableStateOf(false) }
     Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFF4F6F2)) {
@@ -716,10 +747,23 @@ fun HomeScreen(ui: TabletUiState, viewModel: TabletViewModel) {
                 modifier = Modifier.align(Alignment.TopEnd),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                OutlinedButton(onClick = {
+                    showWellness = true
+                    refreshWellness()
+                }) { Text("健康 · Health") }
                 OutlinedButton(onClick = viewModel::openWifiSettings) { Text("Wi-Fi") }
                 OutlinedButton(onClick = viewModel::openHospitalLogin) { Text("Chrome") }
             }
         }
+    }
+    if (showWellness) {
+        WellnessDialog(
+            snapshot = wellness.snapshot,
+            onDismiss = { showWellness = false },
+            status = wellness.status.ifBlank { null },
+            actionLabel = wellness.action?.label,
+            onAction = wellness.action?.let { action -> { onWellnessAction(action) } }
+        )
     }
     if (showPin || ui.adminOpen) AdminDialog(ui, viewModel) { showPin = false }
 }
@@ -829,7 +873,7 @@ fun AdminDialog(ui: TabletUiState, viewModel: TabletViewModel, onDismiss: () -> 
                     Text("Device: ${ui.settings?.deviceId ?: "Not paired"}")
                     Text("App: ${BuildConfig.VERSION_NAME}")
                     Text("Kiosk: ${if (DedicatedDeviceManager.isDeviceOwner(androidx.compose.ui.platform.LocalContext.current)) "Device owner" else "Not provisioned"}")
-                    Text("Night screen: ${formatMinutes(ui.settings?.nightModeStartMinutes ?: 1200)}-${formatMinutes(ui.settings?.nightModeEndMinutes ?: 525)} Asia/Taipei")
+                    Text("Night screen: ${formatMinutes(ui.settings?.nightModeStartMinutes ?: 1200)}-${formatMinutes(ui.settings?.nightModeEndMinutes ?: 525)} ${ui.timeZone}")
                 }
             }
         },

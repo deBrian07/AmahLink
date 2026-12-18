@@ -4,11 +4,15 @@ import java.time.Instant
 import java.time.ZoneId
 
 object DailyWindowPolicy {
-    private val zone = ZoneId.of("Asia/Taipei")
-
-    fun isActive(instant: Instant = Instant.now(), startMinutes: Int, endMinutes: Int): Boolean {
+    fun isActive(
+        instant: Instant = Instant.now(),
+        startMinutes: Int,
+        endMinutes: Int,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): Boolean {
         require(startMinutes in 0..1439 && endMinutes in 0..1439 && startMinutes != endMinutes)
-        val current = instant.atZone(zone).hour * 60 + instant.atZone(zone).minute
+        val time = instant.atZone(zone).toLocalTime()
+        val current = time.hour * 60 + time.minute
         return if (startMinutes < endMinutes) {
             current in startMinutes until endMinutes
         } else {

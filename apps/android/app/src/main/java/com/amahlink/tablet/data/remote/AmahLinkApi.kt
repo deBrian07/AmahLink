@@ -1,5 +1,6 @@
 package com.amahlink.tablet.data.remote
 
+import com.amahlink.tablet.wellness.WellnessUpload
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
@@ -26,6 +27,9 @@ interface AmahLinkApi {
 
     @POST("/api/tablet/presence")
     suspend fun presence(@Header("Authorization") auth: String, @Body body: PresenceRequest): ApiEnvelope<Map<String, Any?>>
+
+    @POST("/api/tablet/wellness")
+    suspend fun uploadWellness(@Header("Authorization") auth: String, @Body body: WellnessUpload): ApiEnvelope<Map<String, Any?>>
 
     @POST("/api/tablet/unpair")
     suspend fun unpair(@Header("Authorization") auth: String): ApiEnvelope<Map<String, Any?>>

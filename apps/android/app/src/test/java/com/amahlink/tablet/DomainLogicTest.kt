@@ -20,9 +20,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import java.time.ZoneId
+import java.util.TimeZone
 import kotlin.random.Random
 
 class DomainLogicTest {
+    private val taipei = ZoneId.of("Asia/Taipei")
+
     @Test
     fun onlyVideoPlaybackUsesTheFullScreenSurface() {
         assertTrue(NowPlayingInfo("Goodnight", "VIDEO").isVideo)
@@ -57,31 +61,62 @@ class DomainLogicTest {
 
     @Test
     fun dailyVolumeWindowSupportsDaytimeAndOvernightRanges() {
-        assertTrue(DailyWindowPolicy.isActive(Instant.parse("2026-07-15T02:00:00Z"), 9 * 60, 17 * 60))
-        assertFalse(DailyWindowPolicy.isActive(Instant.parse("2026-07-15T10:00:00Z"), 9 * 60, 17 * 60))
-        assertTrue(DailyWindowPolicy.isActive(Instant.parse("2026-07-15T15:00:00Z"), 20 * 60, 8 * 60))
+        assertTrue(DailyWindowPolicy.isActive(Instant.parse("2026-07-15T02:00:00Z"), 9 * 60, 17 * 60, taipei))
+        assertFalse(DailyWindowPolicy.isActive(Instant.parse("2026-07-15T10:00:00Z"), 9 * 60, 17 * 60, taipei))
+        assertTrue(DailyWindowPolicy.isActive(Instant.parse("2026-07-15T15:00:00Z"), 20 * 60, 8 * 60, taipei))
     }
     @Test
     fun nightModeUsesTaipeiBoundaries() {
-        assertTrue(NightModePolicy.isQuietHours(Instant.parse("2026-07-13T12:00:00Z"))) // 20:00
-        assertTrue(NightModePolicy.isQuietHours(Instant.parse("2026-07-14T00:44:59Z"))) // 08:44:59
-        assertFalse(NightModePolicy.isQuietHours(Instant.parse("2026-07-14T00:45:00Z"))) // 08:45
-        assertFalse(NightModePolicy.isQuietHours(Instant.parse("2026-07-14T11:59:59Z"))) // 19:59:59
+        assertTrue(NightModePolicy.isQuietHours(Instant.parse("2026-07-13T12:00:00Z"), zone = taipei)) // 20:00
+        assertTrue(NightModePolicy.isQuietHours(Instant.parse("2026-07-14T00:44:59Z"), zone = taipei)) // 08:44:59
+        assertFalse(NightModePolicy.isQuietHours(Instant.parse("2026-07-14T00:45:00Z"), zone = taipei)) // 08:45
+        assertFalse(NightModePolicy.isQuietHours(Instant.parse("2026-07-14T11:59:59Z"), zone = taipei)) // 19:59:59
     }
 
     @Test
     fun nightModeSchedulesNextBoundary() {
         assertEquals(
             Instant.parse("2026-07-14T00:45:00Z"),
-            NightModePolicy.nextBoundary(Instant.parse("2026-07-13T22:00:00Z"))
+            NightModePolicy.nextBoundary(Instant.parse("2026-07-13T22:00:00Z"), zone = taipei)
         )
     }
 
     @Test
     fun nightModeSupportsDashboardSchedule() {
-        assertTrue(NightModePolicy.isQuietHours(Instant.parse("2026-07-14T02:30:00Z"), 10 * 60, 11 * 60))
-        assertFalse(NightModePolicy.isQuietHours(Instant.parse("2026-07-14T03:30:00Z"), 10 * 60, 11 * 60))
-        assertTrue(NightModePolicy.isQuietHours(Instant.parse("2026-07-13T15:00:00Z"), 22 * 60, 7 * 60))
+        assertTrue(NightModePolicy.isQuietHours(Instant.parse("2026-07-14T02:30:00Z"), 10 * 60, 11 * 60, taipei))
+        assertFalse(NightModePolicy.isQuietHours(Instant.parse("2026-07-14T03:30:00Z"), 10 * 60, 11 * 60, taipei))
+        assertTrue(NightModePolicy.isQuietHours(Instant.parse("2026-07-13T15:00:00Z"), 22 * 60, 7 * 60, taipei))
+    }
+
+    @Test
+    fun dailyPoliciesObserveSystemTimeZoneChanges() {
+        val original = TimeZone.getDefault()
+        val instant = Instant.parse("2026-07-13T12:00:00Z")
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone(taipei))
+            assertTrue(NightModePolicy.isQuietHours(instant))
+            assertFalse(DailyWindowPolicy.isActive(instant, 4 * 60, 8 * 60))
+
+            TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"))
+            assertTrue(NightModePolicy.isQuietHours(instant))
+            assertTrue(DailyWindowPolicy.isActive(instant, 4 * 60, 8 * 60))
+            assertEquals(Instant.parse("2026-07-13T15:45:00Z"), NightModePolicy.nextBoundary(instant))
+        } finally {
+            TimeZone.setDefault(original)
+        }
+    }
+
+    @Test
+    fun nightModeChangesAtDaylightSavingClockJumps() {
+        val pacific = ZoneId.of("America/Los_Angeles")
+        assertEquals(
+            Instant.parse("2026-03-08T10:00:00Z"),
+            NightModePolicy.nextBoundary(Instant.parse("2026-03-08T09:55:00Z"), 150, 270, pacific)
+        )
+        assertEquals(
+            Instant.parse("2026-11-01T09:00:00Z"),
+            NightModePolicy.nextBoundary(Instant.parse("2026-11-01T08:45:00Z"), 90, 150, pacific)
+        )
     }
     @Test
     fun manifestPlannerSkipsReadyMatchingFiles() {

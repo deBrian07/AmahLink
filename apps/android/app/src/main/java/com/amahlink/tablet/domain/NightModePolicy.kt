@@ -3,17 +3,16 @@ package com.amahlink.tablet.domain
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZonedDateTime
 
 object NightModePolicy {
-    val zone: ZoneId = ZoneId.of("Asia/Taipei")
     const val defaultStartMinutes: Int = 20 * 60
     const val defaultEndMinutes: Int = 8 * 60 + 45
 
     fun isQuietHours(
         instant: Instant = Instant.now(),
         startMinutes: Int = defaultStartMinutes,
-        endMinutes: Int = defaultEndMinutes
+        endMinutes: Int = defaultEndMinutes,
+        zone: ZoneId = ZoneId.systemDefault()
     ): Boolean {
         val time = instant.atZone(zone).toLocalTime()
         val startsAt = minutesToTime(startMinutes)
@@ -28,20 +27,24 @@ object NightModePolicy {
     fun nextBoundary(
         instant: Instant = Instant.now(),
         startMinutes: Int = defaultStartMinutes,
-        endMinutes: Int = defaultEndMinutes
+        endMinutes: Int = defaultEndMinutes,
+        zone: ZoneId = ZoneId.systemDefault()
     ): Instant {
-        val now = instant.atZone(zone)
-        val date = now.toLocalDate()
-        val startsAt = minutesToTime(startMinutes)
-        val endsAt = minutesToTime(endMinutes)
-        val candidates = listOf(
-            ZonedDateTime.of(date, startsAt, zone),
-            ZonedDateTime.of(date, endsAt, zone),
-            ZonedDateTime.of(date.plusDays(1), startsAt, zone),
-            ZonedDateTime.of(date.plusDays(1), endsAt, zone)
-        )
-        return candidates
-            .map(ZonedDateTime::toInstant)
+        val date = instant.atZone(zone).toLocalDate()
+        val rules = zone.rules
+        val boundaryTimes = listOf(minutesToTime(startMinutes), minutesToTime(endMinutes))
+        val candidates = (0L..2L).flatMap { daysAhead ->
+            boundaryTimes.flatMap { localTime ->
+                val boundary = date.plusDays(daysAhead).atTime(localTime)
+                rules.getValidOffsets(boundary).map(boundary::toInstant)
+            }
+        }
+        // An offset change can jump over a boundary or move the clock back across it.
+        val clockChange = rules.nextTransition(instant)?.instant?.takeIf { transition ->
+            isQuietHours(transition.minusNanos(1), startMinutes, endMinutes, zone) !=
+                isQuietHours(transition, startMinutes, endMinutes, zone)
+        }
+        return (candidates + listOfNotNull(clockChange))
             .filter { it.isAfter(instant) }
             .minOrNull()
             ?: error("No future night-mode boundary found")

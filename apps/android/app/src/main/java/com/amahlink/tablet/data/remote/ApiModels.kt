@@ -52,7 +52,8 @@ data class HeartbeatRequest(
     val volumeScheduleStartMinutes: Int,
     val volumeScheduleEndMinutes: Int,
     val volumeScheduleLevel: Double,
-    val volumeScheduleActive: Boolean
+    val volumeScheduleActive: Boolean,
+    val timezone: String? = null
 )
 
 data class PresenceRequest(val presenceState: String)
