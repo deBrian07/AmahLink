@@ -1,7 +1,7 @@
 "use client";
 
 import type { DeviceMediaState, MediaAsset, MediaVersion, Playlist, Schedule } from "@prisma/client";
-import { CalendarDays, Home, Library, LogOut, Settings } from "lucide-react";
+import { CalendarDays, HeartPulse, Home, Library, LogOut, Settings } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "./api";
@@ -12,14 +12,16 @@ import { MediaUploader } from "./MediaUploader";
 import { PairingPanel } from "./PairingPanel";
 import { SchedulePanel } from "./SchedulePanel";
 import { StatusCard, type DeviceWithState } from "./StatusCard";
+import { WellnessPanel } from "./WellnessPanel";
 
 type MediaItem = MediaAsset & { activeVersion: MediaVersion | null; versions: MediaVersion[]; schedules: Array<{ id: string }> };
 type ScheduleItem = Schedule & { mediaAsset: MediaAsset | null; playlist: Playlist | null };
 type PlaylistItem = Playlist & { items: Array<{ id: string; mediaAsset: MediaAsset & { activeVersion: MediaVersion | null } }> };
-type View = "home" | "media" | "schedules" | "setup";
+type View = "home" | "health" | "media" | "schedules" | "setup";
 
 const navigation: Array<{ id: View; label: string; icon: React.ReactNode }> = [
   { id: "home", label: "Home", icon: <Home size={20} /> },
+  { id: "health", label: "Health", icon: <HeartPulse size={20} /> },
   { id: "media", label: "Media", icon: <Library size={20} /> },
   { id: "schedules", label: "Schedules", icon: <CalendarDays size={20} /> },
   { id: "setup", label: "Setup", icon: <Settings size={20} /> }
@@ -83,16 +85,17 @@ export function DashboardClient({
       </header>
 
       <nav className="border-b border-[#dbe4dc] bg-white" aria-label="Dashboard sections">
-        <div className="mx-auto grid max-w-6xl grid-cols-4 px-2 sm:flex sm:px-6">
+        <div className="mx-auto grid max-w-6xl grid-cols-5 px-2 sm:flex sm:px-6">
           {navigation.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setView(item.id)}
               aria-current={view === item.id ? "page" : undefined}
-              className={`flex min-h-14 items-center justify-center gap-2 border-b-2 px-3 text-sm font-semibold ${view === item.id ? "border-[#256a5b] text-[#16493f]" : "border-transparent text-[#66736b]"}`}
+              aria-label={item.label}
+              className={`flex min-h-14 flex-col items-center justify-center gap-1 border-b-2 px-1 text-xs font-semibold sm:flex-row sm:gap-2 sm:px-3 sm:text-sm ${view === item.id ? "border-[#256a5b] text-[#16493f]" : "border-transparent text-[#66736b]"}`}
             >
-              {item.icon}<span className="hidden min-[390px]:inline">{item.label}</span>
+              {item.icon}<span>{item.label}</span>
             </button>
           ))}
         </div>
@@ -125,6 +128,8 @@ export function DashboardClient({
             </div>
           </div>
         ) : null}
+
+        {view === "health" ? <WellnessPanel /> : null}
 
         {view === "media" ? (
           <div className="grid gap-5 lg:grid-cols-[0.78fr_1.22fr]">
