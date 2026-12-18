@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commandTypeSchema, createCommandSchema, createScheduleSchema, heartbeatSchema, importPlaylistSchema, presenceSchema, presignUploadSchema } from "@amahlink/validation";
+import { commandTypeSchema, createCommandSchema, createScheduleSchema, heartbeatSchema, importPlaylistSchema, presenceSchema, presignUploadSchema, timeZoneSchema } from "@amahlink/validation";
 import { onlineState } from "../lib/device-status";
 
 describe("request validation", () => {
@@ -29,10 +29,29 @@ describe("request validation", () => {
     ).toThrow();
   });
 
+  it("leaves omitted schedule time zones for the device-aware API default", () => {
+    const parsed = createScheduleSchema.parse({
+      title: "Goodnight Message",
+      deviceId: "11111111-1111-4111-8111-111111111111",
+      mediaAssetId: "22222222-2222-4222-8222-222222222222",
+      scheduleType: "DAILY",
+      localTime: "20:30"
+    });
+    expect(parsed.timezone).toBeUndefined();
+  });
+
+  it("validates named tablet time zones", () => {
+    expect(timeZoneSchema.parse(" America/Los_Angeles ")).toBe("America/Los_Angeles");
+    expect(timeZoneSchema.parse("UTC")).toBe("UTC");
+    expect(timeZoneSchema.safeParse("America/Missing").success).toBe(false);
+    expect(timeZoneSchema.safeParse("+08:00").success).toBe(false);
+  });
+
   it("validates heartbeat payloads", () => {
     const parsed = heartbeatSchema.parse({
       deviceId: "11111111-1111-4111-8111-111111111111",
       timestamp: new Date().toISOString(),
+      timezone: "Pacific/Auckland",
       batteryPercent: 82,
       isCharging: true,
       availableStorageBytes: 100,
@@ -52,6 +71,7 @@ describe("request validation", () => {
       nightModeOverride: false
     });
     expect(parsed.batteryPercent).toBe(82);
+    expect(parsed.timezone).toBe("Pacific/Auckland");
     expect(parsed.presenceState).toBe("IN_BED");
     expect(parsed.nightModeActive).toBe(true);
   });
@@ -73,6 +93,7 @@ describe("request validation", () => {
     });
     expect(parsed.currentMediaId).toBeNull();
     expect(parsed.lastSuccessfulSync).toBeNull();
+    expect(parsed.timezone).toBeUndefined();
   });
 
   it("only accepts explicit bedside presence states", () => {

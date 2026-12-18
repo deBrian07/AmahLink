@@ -51,7 +51,7 @@ export interface CreateScheduleRequest {
   playlistId?: string;
   scheduleType: ScheduleType;
   localTime?: string;
-  timezone: string;
+  timezone?: string;
   daysOfWeek?: number[];
   startDate?: string;
   endDate?: string;

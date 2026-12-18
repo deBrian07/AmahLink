@@ -4,7 +4,7 @@ import { KeyRound, Unplug } from "lucide-react";
 import { useState } from "react";
 import { apiFetch } from "./api";
 
-export function PairingPanel({ device }: { device: { id: string; name: string } | null }) {
+export function PairingPanel({ device, timeZone }: { timeZone?: string; device: { id: string; name: string } | null }) {
   const [tabletCode, setTabletCode] = useState("");
   const [code, setCode] = useState("");
   const [expiresAt, setExpiresAt] = useState("");
@@ -87,7 +87,7 @@ export function PairingPanel({ device }: { device: { id: string; name: string } 
         <KeyRound size={18} /> Create pairing code
       </button>
       {code ? <p className="mt-4 text-5xl font-bold tracking-[0.18em]">{code}</p> : null}
-      {expiresAt ? <p className="mt-2 text-sm text-[#66736b]">Expires {new Date(expiresAt).toLocaleTimeString()}</p> : null}
+      {expiresAt ? <p className="mt-2 text-sm text-[#66736b]">Expires {new Date(expiresAt).toLocaleTimeString(undefined, { timeZone, hour: "numeric", minute: "2-digit" })}</p> : null}
       {message ? <p className="mt-3 rounded-md bg-[#f3f7f3] px-3 py-2 text-sm">{message}</p> : null}
     </section>
   );

@@ -11,10 +11,12 @@ export function SchedulePanel({ devices, media, playlists, schedules, onChanged 
   const [target, setTarget] = useState(media[0]?.id ? `media:${media[0].id}` : playlists[0]?.id ? `playlist:${playlists[0].id}` : "");
   const [message, setMessage] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const device = devices[0];
+  const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: device?.timezone ?? undefined });
 
   async function createSchedule(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!devices[0]) return setMessage("Pair a tablet first.");
+    if (!device) return setMessage("Pair a tablet first.");
     if (!target) return setMessage("Add media first.");
     const [kind, id] = target.split(":");
     try {
@@ -22,12 +24,12 @@ export function SchedulePanel({ devices, media, playlists, schedules, onChanged 
         method: "POST",
         body: JSON.stringify({
           title,
-          deviceId: devices[0].id,
+          deviceId: device.id,
           mediaAssetId: kind === "media" ? id : undefined,
           playlistId: kind === "playlist" ? id : undefined,
           scheduleType: "DAILY",
           localTime: time,
-          timezone: "Asia/Taipei",
+          timezone: device.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
           daysOfWeek: [],
           enabled: true,
           volume: 0.8,
@@ -72,6 +74,7 @@ export function SchedulePanel({ devices, media, playlists, schedules, onChanged 
             ))}
           </select>
         </div>
+        <p className="text-sm text-[#66736b]">New schedules use {device?.timezone ?? "your browser’s time zone until the tablet reports its time zone"}.</p>
         <button className="flex items-center justify-center gap-2 rounded-md bg-[#256a5b] px-4 py-3 font-semibold text-white">
           <CalendarPlus size={18} /> Add daily schedule
         </button>
@@ -83,7 +86,7 @@ export function SchedulePanel({ devices, media, playlists, schedules, onChanged 
           <div key={schedule.id} className="flex items-center justify-between gap-3 rounded-md border border-[#e4ebe5] p-3">
             <div>
               <p className="font-semibold">{schedule.title}</p>
-              <p className="text-sm text-[#66736b]">{schedule.scheduleType === "ONE_TIME" ? schedule.oneTimeAt?.toString() : `${schedule.localTime} ${schedule.timezone}`} · {schedule.mediaAsset?.title ?? schedule.playlist?.title}</p>
+              <p className="text-sm text-[#66736b]">{schedule.scheduleType === "ONE_TIME" && schedule.oneTimeAt ? <time dateTime={new Date(schedule.oneTimeAt).toISOString()}>{dateTime.format(new Date(schedule.oneTimeAt))}</time> : `${schedule.localTime} ${schedule.timezone}`} · {schedule.mediaAsset?.title ?? schedule.playlist?.title}</p>
             </div>
             <button
               type="button"

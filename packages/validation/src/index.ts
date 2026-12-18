@@ -3,6 +3,15 @@ import { z } from "zod";
 export const uuidSchema = z.uuid();
 export const emailSchema = z.email().max(254).transform((value) => value.toLowerCase());
 export const passwordSchema = z.string().min(10).max(200);
+export const timeZoneSchema = z.string().trim().min(1).max(80).refine((value) => {
+  if (!/^[a-z][a-z0-9_+/-]*$/i.test(value)) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+}, "Invalid IANA time zone");
 
 export const mediaTypeSchema = z.enum(["VIDEO", "AUDIO", "MUSIC", "IMAGE"]);
 export const scheduleTypeSchema = z.enum(["ONE_TIME", "DAILY", "WEEKLY"]);
@@ -52,6 +61,7 @@ export const tabletPairSchema = z.object({
 export const heartbeatSchema = z.object({
   deviceId: uuidSchema,
   timestamp: z.string().datetime(),
+  timezone: timeZoneSchema.optional(),
   batteryPercent: z.number().int().min(0).max(100).nullish().default(null),
   isCharging: z.boolean(),
   availableStorageBytes: z.number().int().nonnegative().nullish().default(null),
@@ -113,7 +123,7 @@ const scheduleBaseSchema = z.object({
     playlistId: uuidSchema.optional(),
     scheduleType: scheduleTypeSchema,
     localTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
-    timezone: z.string().trim().min(1).max(80).default("Asia/Taipei"),
+    timezone: timeZoneSchema.optional(),
     daysOfWeek: z.array(z.number().int().min(0).max(6)).default([]),
     startDate: z.string().date().optional(),
     endDate: z.string().date().optional(),

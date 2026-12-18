@@ -1,7 +1,7 @@
 "use client";
 
 import { Activity, Footprints, HeartPulse, Moon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "./api";
 
 type HeartReading = { at: string; bpm: number };
@@ -19,9 +19,13 @@ type WellnessSnapshot = {
 };
 
 const hour = 60 * 60 * 1000;
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-const shortDate = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" });
-const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+function wellnessFormatters(timeZone: string | undefined) {
+  return {
+    dateTime: new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone }),
+    shortDate: new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", timeZone }),
+    clock: new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit", timeZone })
+  };
+}
 const stages = {
   awake: { label: "Awake", color: "#be6e50" },
   rem: { label: "REM", color: "#8e74cf" },
@@ -31,7 +35,8 @@ const stages = {
   unknown: { label: "Unknown", color: "#7c778a" }
 } satisfies Record<SleepStage, { label: string; color: string }>;
 
-export function WellnessPanel() {
+export function WellnessPanel({ timeZone }: { timeZone?: string }) {
+  const formatters = useMemo(() => wellnessFormatters(timeZone), [timeZone]);
   const [snapshot, setSnapshot] = useState<WellnessSnapshot | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
@@ -73,12 +78,12 @@ export function WellnessPanel() {
       <header className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-[#dbe4dc] bg-[#edf4ed] px-5 py-5 sm:px-7 sm:py-6">
         <div>
           <h2 id="health-title" className="text-2xl font-semibold tracking-tight text-[#16493f] sm:text-3xl">Health</h2>
-          <p className="mt-1 text-sm text-[#466258]">Heart rate, sleep and activity from the bedside tablet.</p>
+          <p className="mt-1 text-sm text-[#466258]">Heart rate, sleep and activity from the bedside tablet.{timeZone ? ` Times in ${timeZone}.` : ""}</p>
         </div>
         {snapshot && (
           <p className="flex items-center gap-2 text-sm text-[#466258]">
             <Activity aria-hidden="true" size={16} />
-            Last upload <time dateTime={snapshot.receivedAt}>{dateTime.format(new Date(snapshot.receivedAt))}</time>
+            Last upload <time dateTime={snapshot.receivedAt}>{formatters.dateTime.format(new Date(snapshot.receivedAt))}</time>
           </p>
         )}
       </header>
@@ -92,8 +97,8 @@ export function WellnessPanel() {
       {status === "ready" && !snapshot && <p className="text-sm text-[#66736b]">Waiting for the bedside tablet to upload its first readings.</p>}
 
       <div className="grid gap-5 lg:grid-cols-[1fr_1.16fr]">
-        <HeartCard readings={snapshot?.heartRate ?? []} />
-        <SleepCard sessions={snapshot?.sleep ?? []} />
+        <HeartCard readings={snapshot?.heartRate ?? []} formatters={formatters} />
+        <SleepCard sessions={snapshot?.sleep ?? []} formatters={formatters} />
       </div>
       {snapshot?.steps != null && (
         <section aria-labelledby="steps-title" className="flex items-center gap-4 rounded-2xl border border-[#dbe4dc] bg-white p-5 shadow-sm">
@@ -109,7 +114,8 @@ export function WellnessPanel() {
   );
 }
 
-function HeartCard({ readings }: { readings: HeartReading[] }) {
+function HeartCard({ readings, formatters }: { readings: HeartReading[]; formatters: ReturnType<typeof wellnessFormatters> }) {
+  const { dateTime, shortDate, clock } = formatters;
   const ordered = [...readings].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const latest = ordered.at(-1);
   const end = latest ? Date.parse(latest.at) : 0;
@@ -180,7 +186,8 @@ function HeartCard({ readings }: { readings: HeartReading[] }) {
   );
 }
 
-function SleepCard({ sessions }: { sessions: SleepSession[] }) {
+function SleepCard({ sessions, formatters }: { sessions: SleepSession[]; formatters: ReturnType<typeof wellnessFormatters> }) {
+  const { dateTime, shortDate, clock } = formatters;
   const [selected, setSelected] = useState<string | null>(null);
   const ordered = [...sessions].sort((a, b) => Date.parse(b.end) - Date.parse(a.end));
   const session = ordered.find((item) => item.start === selected) ?? ordered[0];

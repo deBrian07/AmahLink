@@ -12,6 +12,7 @@ export async function POST(request: Request) {
       where: { id: device.id },
       data: {
         lastSeenAt: new Date(body.timestamp),
+        timezone: body.timezone,
         batteryPercent: body.batteryPercent,
         isCharging: body.isCharging,
         availableStorageBytes: body.availableStorageBytes,

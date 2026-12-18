@@ -14,10 +14,6 @@ export function appUrl(): string {
   return env("APP_URL", "http://localhost:3000").replace(/\/$/, "");
 }
 
-export function defaultTimezone(): string {
-  return env("DEFAULT_TIMEZONE", "Asia/Taipei");
-}
-
 export function uploadLimitBytes(mediaType: "VIDEO" | "AUDIO" | "MUSIC" | "IMAGE"): number {
   const key =
     mediaType === "VIDEO"

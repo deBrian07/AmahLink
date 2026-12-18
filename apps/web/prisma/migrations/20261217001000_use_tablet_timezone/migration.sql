@@ -1,0 +1,2 @@
+ALTER TABLE "Device" ADD COLUMN "timezone" TEXT;
+ALTER TABLE "Schedule" ALTER COLUMN "timezone" SET DEFAULT 'UTC';

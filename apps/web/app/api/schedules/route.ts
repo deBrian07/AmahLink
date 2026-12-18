@@ -1,4 +1,5 @@
 import { createScheduleSchema } from "@amahlink/validation";
+import { DEFAULT_TIMEZONE } from "@amahlink/shared-types";
 import { Prisma } from "@prisma/client";
 import { audit } from "@/lib/audit";
 import { requireUser, requireUserForMutation } from "@/lib/auth";
@@ -33,8 +34,13 @@ export async function POST(request: Request) {
   try {
     const user = await requireUserForMutation();
     const body = createScheduleSchema.parse(await request.json());
-    const candidate = scheduleData(body);
     const schedule = await prisma.$transaction(async (tx) => {
+      const device = await tx.device.findUnique({
+        where: { id: body.deviceId },
+        select: { timezone: true }
+      });
+      if (!device) throw fail("Device not found", 404);
+      const candidate = { ...scheduleData(body), timezone: body.timezone ?? device.timezone ?? DEFAULT_TIMEZONE };
       const existing = await tx.schedule.findMany({ where: { deviceId: body.deviceId, enabled: true } });
       if (existing.some((item) => schedulesConflict(candidate, item))) return null;
       return tx.schedule.create({ data: candidate });

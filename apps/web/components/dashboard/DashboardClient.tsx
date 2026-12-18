@@ -47,6 +47,7 @@ export function DashboardClient({
   const [callingDeviceId, setCallingDeviceId] = useState<string | null>(null);
   const closeCall = useCallback(() => setCallingDeviceId(null), []);
   const device = devices[0] ?? null;
+  const tabletTimeZone = device?.timezone ?? undefined;
   const reload = () => router.refresh();
 
   useEffect(() => {
@@ -108,6 +109,7 @@ export function DashboardClient({
             <div className="grid content-start gap-5">
               <CommandPanel
                 deviceId={device?.id ?? null}
+                tabletTimeZone={tabletTimeZone}
                 media={media}
                 playlists={playlists}
                 nightModeActive={device?.nightModeActive ?? false}
@@ -124,12 +126,12 @@ export function DashboardClient({
                 presenceState={device?.presenceState ?? "UNKNOWN"}
                 onStartCall={() => setCallingDeviceId(device?.id ?? null)}
               />
-              <UpcomingSchedules schedules={schedules} onOpen={() => setView("schedules")} />
+              <UpcomingSchedules schedules={schedules} timeZone={tabletTimeZone} onOpen={() => setView("schedules")} />
             </div>
           </div>
         ) : null}
 
-        {view === "health" ? <WellnessPanel /> : null}
+        {view === "health" ? <WellnessPanel timeZone={tabletTimeZone} /> : null}
 
         {view === "media" ? (
           <div className="grid gap-5 lg:grid-cols-[0.78fr_1.22fr]">
@@ -142,7 +144,7 @@ export function DashboardClient({
 
         {view === "setup" ? (
           <div className="mx-auto max-w-2xl">
-            <PairingPanel device={device ? { id: device.id, name: device.name } : null} />
+            <PairingPanel timeZone={tabletTimeZone} device={device ? { id: device.id, name: device.name } : null} />
             <p className="mt-5 text-center text-sm text-[#66736b]">Signed in as {userEmail}</p>
           </div>
         ) : null}
@@ -152,7 +154,8 @@ export function DashboardClient({
   );
 }
 
-function UpcomingSchedules({ schedules, onOpen }: { schedules: ScheduleItem[]; onOpen: () => void }) {
+function UpcomingSchedules({ schedules, timeZone, onOpen }: { schedules: ScheduleItem[]; timeZone?: string; onOpen: () => void }) {
+  const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone });
   const active = schedules.filter((schedule) => schedule.enabled).slice(0, 3);
   return (
     <section className="rounded-lg border border-[#dbe4dc] bg-white p-5 shadow-sm">
@@ -165,7 +168,7 @@ function UpcomingSchedules({ schedules, onOpen }: { schedules: ScheduleItem[]; o
         {active.map((schedule) => (
           <div key={schedule.id} className="flex items-center justify-between gap-3 border-t border-[#edf1ed] py-3 first:border-0">
             <p className="font-medium">{schedule.title}</p>
-            <p className="shrink-0 text-sm text-[#66736b]">{schedule.localTime ?? "One time"}</p>
+            <p className="shrink-0 text-sm text-[#66736b]">{schedule.oneTimeAt && schedule.scheduleType === "ONE_TIME" ? <time dateTime={new Date(schedule.oneTimeAt).toISOString()} suppressHydrationWarning>{dateTime.format(new Date(schedule.oneTimeAt))}</time> : schedule.localTime ?? "One time"}</p>
           </div>
         ))}
       </div>

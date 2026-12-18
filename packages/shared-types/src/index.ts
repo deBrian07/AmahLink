@@ -1,5 +1,5 @@
 export const APP_NAME = "AmahLink";
-export const DEFAULT_TIMEZONE = "Asia/Taipei";
+export const DEFAULT_TIMEZONE = "UTC";
 
 export type UserRole = "ADMIN" | "FAMILY";
 export type DeviceType = "BEDSIDE_TABLET" | "WHEELCHAIR_TABLET" | "OTHER";
@@ -30,6 +30,7 @@ export type RepeatMode = "NONE" | "ONE" | "ALL";
 export interface DeviceStatusSnapshot {
   deviceId: string;
   timestamp: string;
+  timezone?: string;
   batteryPercent: number | null;
   isCharging: boolean;
   availableStorageBytes: number | null;

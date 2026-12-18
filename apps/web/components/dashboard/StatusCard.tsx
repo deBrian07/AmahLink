@@ -70,7 +70,7 @@ export function StatusCard({ device }: { device: DeviceWithState | null }) {
         {device.nightModeActive ? <Moon size={20} /> : <Sun size={20} />}
         <div>
           <p className="font-semibold">{device.nightModeActive ? "Night screen is on" : device.nightModeOverride ? "Night screen temporarily off" : "Night screen scheduled"}</p>
-          <p className="text-sm opacity-75">{device.nightModeActive ? "Display is black; calls, Wi-Fi, schedules, and sync stay active." : device.nightModeOverride ? `The nurse buttons are visible until ${formatTime(device.nightModeEndMinutes)} or until you resume night screen.` : `Every day from ${formatTime(device.nightModeStartMinutes)} to ${formatTime(device.nightModeEndMinutes)} Taipei time.`}</p>
+          <p className="text-sm opacity-75">{device.nightModeActive ? "Display is black; calls, Wi-Fi, schedules, and sync stay active." : device.nightModeOverride ? `The nurse buttons are visible until ${formatTime(device.nightModeEndMinutes)} or until you resume night screen.` : `Every day from ${formatTime(device.nightModeStartMinutes)} to ${formatTime(device.nightModeEndMinutes)} (${device.timezone ?? "tablet local time"}).`}</p>
         </div>
       </div>
 

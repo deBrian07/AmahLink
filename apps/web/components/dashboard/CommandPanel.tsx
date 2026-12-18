@@ -10,6 +10,7 @@ type PlaylistChoice = Playlist & { items?: Array<{ id: string; mediaAsset: Media
 
 export function CommandPanel({
   deviceId,
+  tabletTimeZone,
   media,
   playlists,
   nightModeActive,
@@ -27,6 +28,7 @@ export function CommandPanel({
   onStartCall
 }: {
   deviceId: string | null;
+  tabletTimeZone?: string;
   media: MediaAsset[];
   playlists: PlaylistChoice[];
   nightModeActive: boolean;
@@ -283,7 +285,7 @@ export function CommandPanel({
               </label>
             </div>
             <SystemSlider icon={<Volume2 size={19} />} label="Volume" value={scheduledVolume} minimum={0} onChange={setScheduledVolume} onApply={() => void saveVolumeSchedule()} disabled={!deviceId} applyLabel="Save" />
-            <p className="text-xs text-[#66736b]">Applies to calls and audio. The previous volume returns when this time ends.</p>
+            <p className="text-xs text-[#66736b]">Uses {tabletTimeZone ?? "the tablet’s local time"}. The previous volume returns when this time ends.</p>
           </div>
         </details>
       </div>
@@ -292,7 +294,7 @@ export function CommandPanel({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-sm font-semibold">Night screen schedule</p>
-            <p className="text-xs text-[#66736b]">Taipei time. Wake tablet temporarily overrides this schedule.</p>
+            <p className="text-xs text-[#66736b]">Uses {tabletTimeZone ?? "the tablet’s local time"}. Wake tablet temporarily overrides this schedule.</p>
           </div>
           <span className="text-xs font-semibold text-[#66736b]">{nightModeActive && !effectiveOverride ? "Screen currently dark" : "Screen currently visible"}</span>
         </div>

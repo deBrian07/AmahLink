@@ -144,6 +144,7 @@ model Device {
   tokenHash                String?       @unique
   pairedAt                 DateTime?
   lastSeenAt               DateTime?
+  timezone                 String?
   batteryPercent           Int?
   isCharging               Boolean       @default(false)
   availableStorageBytes    BigInt?
@@ -313,7 +314,7 @@ model Schedule {
   playlistId          String?      @db.Uuid
   scheduleType        ScheduleType
   localTime           String?
-  timezone            String       @default("Asia/Taipei")
+  timezone            String       @default("UTC")
   daysOfWeek          Int[]        @default([])
   startDate           DateTime?
   endDate             DateTime?
