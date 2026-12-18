@@ -17,7 +17,7 @@ export async function unpairDevice(deviceId: string) {
       where: { deviceId, status: { in: ["CREATED", "RINGING", "CONNECTING", "ACTIVE"] } },
       data: { status: "ENDED", endedAt: now, endReason: "Device was unpaired" }
     });
-    return tx.device.update({
+    const unpaired = await tx.device.update({
       where: { id: deviceId },
       data: {
         tokenHash: null,
@@ -28,5 +28,7 @@ export async function unpairDevice(deviceId: string) {
         presenceUpdatedAt: null
       }
     });
+    await tx.deviceWellnessSnapshot.deleteMany({ where: { deviceId } });
+    return unpaired;
   });
 }

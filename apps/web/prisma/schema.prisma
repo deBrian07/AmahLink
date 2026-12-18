@@ -179,9 +179,19 @@ model Device {
   commands     DeviceCommand[]
   callSessions CallSession[]
   auditLogs    AuditLog[]
+  wellnessSnapshot DeviceWellnessSnapshot?
 
   @@index([lastSeenAt])
   @@index([deviceType])
+}
+
+model DeviceWellnessSnapshot {
+  deviceId    String   @id @db.Uuid
+  collectedAt DateTime
+  receivedAt  DateTime
+  readings    Json
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 }
 
 model PairingCode {
