@@ -135,12 +135,13 @@ data class TabletUiState(
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val viewModel: TabletViewModel by viewModels()
-    private val wellness = WellnessController(this)
+    private lateinit var wellness: WellnessController
     private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
     private var wifiLock: WifiManager.WifiLock? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        wellness = WellnessController(this)
         DedicatedDeviceManager.exitHardKiosk(this)
         runCatching { DedicatedDeviceManager.configure(this) }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -318,14 +319,15 @@ class TabletViewModel @Inject constructor(
                     startMinutes = settings.nightModeStartMinutes,
                     endMinutes = settings.nightModeEndMinutes
                 )
-                if (!quietHours && settings.nightModeOverride) {
+                val resetNightMode = !quietHours && settings.nightModeOverride
+                if (resetNightMode) {
                     preferences.setNightModeOverride(false)
-                    heartbeatRepository.send(playbackState = if (_ui.value.inCall) "CALLING" else "IDLE")
                 }
-                if (runCatching { volumeScheduleController.reconcile() }.getOrDefault(false)) {
-                    heartbeatRepository.send(playbackState = if (_ui.value.inCall) "CALLING" else "IDLE")
-                }
+                val volumeChanged = runCatching { volumeScheduleController.reconcile() }.getOrDefault(false)
                 _ui.update { it.copy(quietHours = quietHours, timeZone = ZoneId.systemDefault().id) }
+                if (resetNightMode || volumeChanged) {
+                    runDeviceRequest { heartbeatRepository.send(playbackState = if (_ui.value.inCall) "CALLING" else "IDLE") }
+                }
                 delay(15_000)
             }
         }
